@@ -14,7 +14,7 @@ import { POST as pushDeploy } from "../app/api/push-deploy/route.js";
 import { json, request, stubFetch } from "./helpers.mjs";
 
 const PROTECTED = { chat, deploy, github, openProject, saveProject, listProjects, pushDeploy };
-const params = { params: { id: "11111111-1111-4111-8111-111111111111" } };
+const params = { params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }) };
 
 function turnLoginOn() {
   process.env.GITHUB_CLIENT_ID = "id";

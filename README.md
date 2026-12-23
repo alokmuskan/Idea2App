@@ -76,5 +76,5 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 
 - `npm run dev` and `npm start` accept connections from your own computer only.
 - API keys stay on the server. The login session is an encrypted cookie that page scripts cannot read.
-- **Not ready to host publicly yet:** Next.js 14 has known vulnerabilities and must be upgraded first.
-  Hosting also needs GitHub login and `APP_ORIGIN`, and a start command that listens on the host's address.
+- **Hosting** needs GitHub login, `APP_ORIGIN`, and a start command that listens on the host's address.
+  Set `ALLOWED_GITHUB_USERS` too, or anyone with a GitHub account can use your AI quota.
