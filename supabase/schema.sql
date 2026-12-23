@@ -60,26 +60,28 @@ create table if not exists public.ai_usage (
 );
 
 -- Sets tokens aside before a request, so that requests sent at the same time cannot pass the limit
--- together. Returns 'ok', 'user' (this person's limit is reached) or 'total' (everyone's is).
+-- together. Returns how many were set aside: p_max, or what is left if that is at least p_min.
+-- Returns -1 if this person has too few left, and -2 if everyone together has.
 create or replace function public.reserve_ai_usage(
-  p_owner text, p_day date, p_tokens bigint, p_limit bigint, p_total_limit bigint
-) returns text language plpgsql set search_path = '' as $$
+  p_owner text, p_day date, p_min bigint, p_max bigint, p_limit bigint, p_total_limit bigint
+) returns bigint language plpgsql set search_path = '' as $$
+declare
+  user_left bigint;
+  total_left bigint;
+  granted bigint;
 begin
   insert into public.ai_usage (owner_id, day) values ('*', p_day), (p_owner, p_day) on conflict do nothing;
   -- Always lock the shared row first, so two requests cannot wait for each other.
-  perform 1 from public.ai_usage where owner_id = '*' and day = p_day for update;
-  if exists (
-    select 1 from public.ai_usage where owner_id = p_owner and day = p_day and tokens + p_tokens > p_limit
-  ) then
-    return 'user';
-  end if;
-  if exists (
-    select 1 from public.ai_usage where owner_id = '*' and day = p_day and tokens + p_tokens > p_total_limit
-  ) then
-    return 'total';
-  end if;
-  update public.ai_usage set tokens = tokens + p_tokens where owner_id in ('*', p_owner) and day = p_day;
-  return 'ok';
+  select p_total_limit - tokens into total_left from public.ai_usage
+    where owner_id = '*' and day = p_day for update;
+  select p_limit - tokens into user_left from public.ai_usage
+    where owner_id = p_owner and day = p_day for update;
+  if user_left < p_min then return -1; end if;
+  if total_left < p_min then return -2; end if;
+  -- least() ignores null, which stands for no limit for everyone together.
+  granted := least(p_max, user_left, total_left);
+  update public.ai_usage set tokens = tokens + granted where owner_id in ('*', p_owner) and day = p_day;
+  return granted;
 end $$;
 
 -- Corrects a reservation once the real number of tokens is known.
@@ -94,7 +96,7 @@ end $$;
 alter table public.ai_usage enable row level security;
 revoke all on public.ai_usage from anon, authenticated;
 grant select, insert, update, delete on public.ai_usage to service_role;
-revoke all on function public.reserve_ai_usage(text, date, bigint, bigint, bigint) from public, anon, authenticated;
+revoke all on function public.reserve_ai_usage(text, date, bigint, bigint, bigint, bigint) from public, anon, authenticated;
 revoke all on function public.adjust_ai_usage(text, date, bigint) from public, anon, authenticated;
-grant execute on function public.reserve_ai_usage(text, date, bigint, bigint, bigint) to service_role;
+grant execute on function public.reserve_ai_usage(text, date, bigint, bigint, bigint, bigint) to service_role;
 grant execute on function public.adjust_ai_usage(text, date, bigint) to service_role;

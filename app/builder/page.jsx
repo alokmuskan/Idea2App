@@ -540,7 +540,10 @@ export default function BuilderPage() {
         <div className="flex flex-wrap items-center gap-4">
           {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
           {layoutLabel ? <span className="chip text-muted">{layoutLabel}</span> : null}
-          <UsageMeter refreshKey={`${isLoading} ${progressLabel} ${layoutLabel}`} />
+          <UsageMeter
+            refreshKey={`${progressLabel} ${layoutLabel}`}
+            paused={isLoading || progressLabel === "Fixing an issue" || layoutLabel === "Fixing layout"}
+          />
           <ProviderPicker disabled={isLoading} />
           <AccountMenu next="/builder" disabled={isLoading} />
           <FilesChanged count={filesChanged} />

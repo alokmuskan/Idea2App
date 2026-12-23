@@ -15,6 +15,8 @@ import { meterUsage } from "../../../lib/usageLog.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const INTENTS = ["create", "refine", "debug", "explain"];
+
 // Add a lightweight mode directive to steer the generator.
 function getIntentDirective(intent) {
   switch (intent) {
@@ -149,11 +151,11 @@ export async function POST(req) {
 
   const usage = await startUsage(user, requestChars);
   if (usage.rejected) return usage.rejected;
-  return meterUsage(async (totals) => {
-    const finish = () => usage.finish(totals);
+  return meterUsage(usage.budget, async (totals) => {
+    const finish = () => usage.finish(totals.tokens);
     let streaming = false;
     try {
-      const response = await answer({ body, messages, provider, onStreamEnd: finish });
+      const response = await answer({ body, messages, provider, isLimited: usage.budget !== null, onStreamEnd: finish });
       streaming = response.headers.get("Content-Type").startsWith("text/event-stream");
       return response;
     } finally {
@@ -163,7 +165,7 @@ export async function POST(req) {
   });
 }
 
-async function answer({ body, messages, provider, onStreamEnd }) {
+async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
   const projectState = body.projectState || {};
   const stream = body.stream !== false;
 
@@ -185,7 +187,9 @@ async function answer({ body, messages, provider, onStreamEnd }) {
     }
   }
 
-  const intent = body.intent || (await classifyIntent({ messages, projectState, provider }));
+  const intent = INTENTS.includes(body.intent)
+    ? body.intent
+    : await classifyIntent({ messages, projectState, provider });
 
   let plan = typeof body.plan === "string" ? body.plan : "";
   // Planning step is only useful for create/refine flows.
@@ -215,6 +219,7 @@ async function answer({ body, messages, provider, onStreamEnd }) {
   }
 
   const encoder = new TextEncoder();
+  let clientLeft = false;
 
   // Streaming mode: emit <plan> first, then the generator stream.
   const responseStream = new ReadableStream({
@@ -226,16 +231,21 @@ async function answer({ body, messages, provider, onStreamEnd }) {
           messages,
           system,
         })) {
-          if (chunk) enqueueSSE(controller, encoder, chunk);
+          // Only a complete answer reports its real size, so leaving early does not hide any usage.
+          if (clientLeft && !isLimited) break;
+          if (chunk && !clientLeft) enqueueSSE(controller, encoder, chunk);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "stream_error";
-        enqueueEvent(controller, encoder, "error", JSON.stringify({ message, code: error?.code }));
+        if (!clientLeft) enqueueEvent(controller, encoder, "error", JSON.stringify({ message, code: error?.code }));
       } finally {
         // Before closing, because a server may stop working once the response is complete.
         await onStreamEnd();
-        controller.close();
+        if (!clientLeft) controller.close();
       }
+    },
+    cancel() {
+      clientLeft = true;
     },
   });
 

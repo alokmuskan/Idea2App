@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 
 // How much of today's AI limit is used. Shows nothing when there is no limit.
-// refreshKey: any value that changes when AI may have been used.
-export default function UsageMeter({ refreshKey }) {
+// refreshKey: any value that changes when AI may have been used. paused: AI is working right now,
+// so the count still includes tokens that were only set aside.
+export default function UsageMeter({ refreshKey, paused }) {
   const [usage, setUsage] = useState(null);
 
   useEffect(() => {
+    if (paused) return;
     let alive = true;
     fetch("/api/usage")
       .then((res) => (res.ok ? res.json() : null))
@@ -17,7 +19,7 @@ export default function UsageMeter({ refreshKey }) {
     return () => {
       alive = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, paused]);
 
   if (!usage?.limit) return null;
   const percent = Math.min(100, Math.round((usage.used / usage.limit) * 100));

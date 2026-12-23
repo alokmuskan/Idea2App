@@ -4,7 +4,7 @@ import { POST as chat } from "../app/api/chat/route.js";
 import { GET as usage } from "../app/api/usage/route.js";
 import { SESSION_COOKIE } from "../lib/auth.js";
 import { sealCookie } from "../lib/session.js";
-import { json, request, stubFetch } from "./helpers.mjs";
+import { json, request, stubFetch, wait } from "./helpers.mjs";
 
 const message = { role: "user", content: "x" };
 
@@ -15,7 +15,7 @@ beforeEach(() => {
     GITHUB_CLIENT_SECRET: "secret",
     SESSION_SECRET: "0123456789abcdef0123456789abcdef",
     GROQ_API_KEY: "key",
-    AI_DAILY_TOKENS_PER_USER: "10000",
+    AI_DAILY_TOKENS_PER_USER: "12000",
   });
   for (const name of ["SUPABASE_URL", "SUPABASE_KEY", "AI_DAILY_TOKENS_TOTAL"]) delete process.env[name];
 });
@@ -40,32 +40,83 @@ test("counts what each person really used and stops at the limit", async () => {
   assert.equal((await send("ann")).status, 200);
   const refused = await send("ann");
   assert.equal(refused.status, 429);
-  assert.match((await refused.json()).error, /used 6,000 of your 10,000 AI tokens .* Try again in \d+ (hour|minute)s?\./);
+  assert.match((await refused.json()).error, /used 6,000 of your 12,000 AI tokens .* Try again in \d+ (hour|minute)s?\./);
   assert.equal(calls.length, 2, "the provider is not called");
   assert.equal((await send("bob")).status, 200, "others can go on");
 });
 
 test("requests sent at the same time cannot pass the limit together", async () => {
-  stubFetch(() => reply(4000));
-  const statuses = await Promise.all(Array.from({ length: 6 }, async () => (await send("ann")).status));
-  assert.equal(statuses.filter((status) => status === 200).length, 2);
+  process.env.AI_DAILY_TOKENS_PER_USER = "100000";
+  const calls = stubFetch(() => reply(4000));
+  await Promise.all(Array.from({ length: 20 }, () => send("ann")));
+  const allowed = calls.reduce((total, { body }) => total + body.max_completion_tokens, 0);
+  assert.ok(calls.length >= 2 && allowed <= 100000, `${calls.length} calls, ${allowed} tokens`);
+  assert.equal(await used("ann"), calls.length * 4000, "the rest is given back");
 });
 
 test("a stream is counted when it ends, also when it is cut off", async () => {
-  const cases = [
-    [[{ choices: [{ delta: { content: "hi" } }] }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 50 } }], 150],
-    // No usage reported: at least the reservation is kept.
-    [[{ choices: [{ delta: { content: "z".repeat(40000) } }] }, { choices: [{ delta: {}, finish_reason: "length" }] }], 10000],
-  ];
-  for (const [events, expected] of cases) {
+  const hi = { choices: [{ delta: { content: "hi" } }] };
+  const long = { choices: [{ delta: { content: "z".repeat(40000) } }] };
+  const cutOff = { choices: [{ delta: {}, finish_reason: "length" }] };
+  const run = async (...events) => {
     globalThis.__idea2appUsage.clear();
-    stubFetch(() => sse(...events));
+    const calls = stubFetch(() => sse(...events));
     await (await send("ann", { stream: true })).text();
-    assert.equal(await used("ann"), expected);
-  }
+    return { count: await used("ann"), prompt: JSON.stringify(calls[0].body).length / 4, cap: calls[0].body.max_completion_tokens };
+  };
+  assert.equal((await run(hi, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 50 } })).count, 150);
+  // Without a report, what was sent and received is estimated.
+  let result = await run(long);
+  assert.ok(result.count >= 10000 + result.prompt, "a long answer that broke off");
+  result = await run(hi, cutOff);
+  assert.ok(result.count >= result.cap + result.prompt, "hidden reasoning up to the output limit");
 });
 
-test("a refused or failed request costs nothing", async (t) => {
+test("leaving before the end of an answer is counted in full", async () => {
+  let finishStream;
+  stubFetch(() => {
+    const encoder = new TextEncoder();
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          const event = (data) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+          event({ choices: [{ delta: { content: "hi" } }] });
+          finishStream = () => {
+            event({ choices: [{ delta: { content: "more" } }] });
+            event({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 7000 } });
+            controller.close();
+          };
+        },
+      })
+    );
+  });
+  const reader = (await send("ann", { stream: true })).body.getReader();
+  await reader.read();
+  await reader.cancel();
+  finishStream();
+  await wait(50);
+  assert.equal(await used("ann"), 7100);
+});
+
+test("no request type can break the count", async () => {
+  stubFetch(() => sse({ choices: [], usage: { prompt_tokens: 3000, completion_tokens: 0 } }));
+  // This is not a valid header value, which used to refund the request twice.
+  const res = await send("ann", { intent: "x\ny", stream: true, plan: "1. x" });
+  assert.equal(res.status, 200);
+  await res.text();
+  assert.ok((await used("ann")) >= 3000);
+});
+
+test("a request without any answer is not free", async (t) => {
+  t.mock.method(console, "error", () => {});
+  stubFetch(() => {
+    throw new Error("timed out");
+  });
+  assert.equal((await send("ann")).status, 502);
+  assert.ok((await used("ann")) >= 4000);
+});
+
+test("a request that the provider refuses costs nothing", async (t) => {
   t.mock.method(console, "error", () => {});
   stubFetch(() => json({ error: {} }, 500));
   assert.equal((await send("ann")).status, 502);
@@ -73,7 +124,7 @@ test("a refused or failed request costs nothing", async (t) => {
 });
 
 test("a limit for everyone together stops people with several accounts", async () => {
-  process.env.AI_DAILY_TOKENS_TOTAL = "10000";
+  process.env.AI_DAILY_TOKENS_TOTAL = "12000";
   stubFetch(() => reply(4000));
   assert.equal((await send("ann")).status, 200);
   assert.equal((await send("ann2")).status, 200);
