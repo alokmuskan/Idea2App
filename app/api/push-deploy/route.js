@@ -5,14 +5,14 @@ import {
   pushToGitHub,
   sanitizeName,
 } from "../../../lib/shipping.js";
-import { insertDeployment, fireAndForget } from "../../../lib/supabase.js";
+import { recordDeployment } from "../../../lib/supabase.js";
 import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // POST /api/push-deploy
-// Body: { files, name, repo, githubToken, teamId, target, snapshotId }
+// Body: { files, name, repo, githubToken, teamId, target, projectId }
 export async function POST(req) {
   const rejected = rejectCrossSite(req);
   if (rejected) return rejected;
@@ -62,9 +62,12 @@ export async function POST(req) {
   const vercelResult = results[0].status === "fulfilled" ? results[0].value : { error: results[0].reason?.message };
   const githubResult = results[1].status === "fulfilled" ? results[1].value : { error: results[1].reason?.message };
 
-  if (body.snapshotId && (vercelResult.url || githubResult.repoUrl)) {
-    fireAndForget(() => insertDeployment({ snapshotId: body.snapshotId, vercelUrl: vercelResult.url || null, githubUrl: githubResult.repoUrl || null }));
-  }
+  await recordDeployment({
+    projectId: body.projectId,
+    files,
+    vercelUrl: vercelResult.url,
+    githubUrl: githubResult.repoUrl,
+  });
 
   return Response.json({
     vercel: vercelResult,

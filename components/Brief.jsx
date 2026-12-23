@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProviderPicker from "./ProviderPicker.jsx";
+import SavedProjects from "./SavedProjects.jsx";
+import { canLeaveCurrentProject, clearCurrentProject } from "../lib/currentProject.js";
 
 const templates = [
   {
@@ -114,6 +116,7 @@ export default function Brief({ onSubmit }) {
   }));
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [hasSaved, setHasSaved] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
 
   useEffect(() => {
     const brief = readStored("builder:brief");
@@ -138,19 +141,22 @@ export default function Brief({ onSubmit }) {
     router.push("/builder");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (isStarting) return;
+    setIsStarting(true);
+    if (!(await canLeaveCurrentProject())) {
+      setIsStarting(false);
+      return;
+    }
     const brief = {
       ...values,
       template: selectedTemplate,
       createdAt: new Date().toISOString(),
     };
-    localStorage.setItem("builder:brief", JSON.stringify(brief));
     // A new brief is a new project: don't mix in the previous one's context.
-    localStorage.removeItem("builder:messages");
-    localStorage.removeItem("builder:plan");
-    localStorage.removeItem("builder:files");
-    localStorage.removeItem("builder:projectState");
+    clearCurrentProject();
+    localStorage.setItem("builder:brief", JSON.stringify(brief));
     if (typeof onSubmit === "function") {
       onSubmit(brief);
       return;
@@ -196,13 +202,15 @@ export default function Brief({ onSubmit }) {
           <ProviderPicker />
           <button
             type="submit"
-            disabled={!canSubmit}
+            disabled={!canSubmit || isStarting}
             className="mt-2 inline-flex items-center justify-center rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             Build my product
           </button>
         </form>
       </div>
+
+      <SavedProjects />
 
       <div className="panel p-6">
         <div className="flex items-center justify-between">

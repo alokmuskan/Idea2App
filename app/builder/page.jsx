@@ -13,6 +13,7 @@ import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
+import { getProjectId, saveCurrentProject } from "../../lib/currentProject.js";
 import { loadProviderChoice } from "../../lib/providerChoice.js";
 
 function readStored(key, fallback) {
@@ -59,6 +60,8 @@ export default function BuilderPage() {
   const [hydrated, setHydrated] = useState(false);
   // True once this project has generated files; before that, a brief needs an approved plan.
   const [hasBuilt, setHasBuilt] = useState(false);
+  // "" until the first save, and always when Supabase is not set up.
+  const [saveLabel, setSaveLabel] = useState("");
   const isLoadingRef = useRef(false);
   const toastTimerRef = useRef(null);
 
@@ -84,6 +87,24 @@ export default function BuilderPage() {
     if (!hydrated) return;
     localStorage.setItem("builder:plan", JSON.stringify(plan));
   }, [plan, hydrated]);
+
+  // Copy the project to the database once things settle after a change.
+  useEffect(() => {
+    if (!hydrated || isLoading) return;
+    const timer = setTimeout(async () => {
+      try {
+        const status = await saveCurrentProject();
+        setSaveLabel(status === "saved" || status === "copied" ? "Saved" : "");
+        if (status === "copied") {
+          showToast("This project was changed somewhere else, so your version was saved as a separate copy.");
+        }
+      } catch (error) {
+        setSaveLabel("Not saved");
+        showToast(`Could not save the project: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [messages, plan, files, hydrated, isLoading]);
 
   // Arriving from the landing page with a new brief: draft the plan right away.
   useEffect(() => {
@@ -356,6 +377,7 @@ export default function BuilderPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           files: files.map((file) => ({ path: file.path, content: file.content })),
+          projectId: getProjectId(),
           name: brief?.problem?.slice(0, 30) || "idea2app-build",
           repo: brief?.problem?.slice(0, 30) || "idea2app-build",
         }),
@@ -387,6 +409,7 @@ export default function BuilderPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
           <ProviderPicker disabled={isLoading} />
           <FilesChanged count={filesChanged} />
         </div>

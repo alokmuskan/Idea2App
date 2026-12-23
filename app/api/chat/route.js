@@ -7,7 +7,6 @@ import { classifyIntent } from "../../../lib/intentClassifier.js";
 import { runPlanningStep } from "../../../lib/planningStep.js";
 import { getDefaultProviderId, getProviderConfig, streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
-import { fireAndForget, insertPrompt } from "../../../lib/supabase.js";
 import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
@@ -68,14 +67,6 @@ function sanitizeMessages(messages) {
     .filter((m) => m && typeof m.content === "string")
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({ role: m.role, content: m.content }));
-}
-
-// Used for prompt history persistence.
-function getLastUserMessage(messages) {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i]?.role === "user") return messages[i].content;
-  }
-  return "";
 }
 
 // SSE response headers (no buffering).
@@ -139,12 +130,6 @@ export async function POST(req) {
   const projectState = body.projectState || {};
   const systemPrompt = body.systemPrompt || SYSTEM_PROMPT;
   const stream = body.stream !== false;
-
-  const projectId = body.projectId || null;
-  const lastUser = getLastUserMessage(messages);
-  if (projectId && lastUser) {
-    fireAndForget(() => insertPrompt({ projectId, role: "user", message: lastUser }));
-  }
 
   if (body.planOnly) {
     try {

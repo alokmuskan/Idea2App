@@ -1,13 +1,13 @@
 // Vercel deployment endpoint. Accepts a file tree and returns a live URL.
 import { deployToVercel, normalizeFilesInput, sanitizeName } from "../../../lib/shipping.js";
-import { insertDeployment, fireAndForget } from "../../../lib/supabase.js";
+import { recordDeployment } from "../../../lib/supabase.js";
 import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // POST /api/deploy
-// Body: { files, name, target, teamId, snapshotId }
+// Body: { files, name, target, teamId, projectId }
 export async function POST(req) {
   const rejected = rejectCrossSite(req);
   if (rejected) return rejected;
@@ -42,9 +42,7 @@ export async function POST(req) {
       teamId: process.env.VERCEL_TEAM_ID,
       token,
     });
-    if (body.snapshotId && url) {
-      fireAndForget(() => insertDeployment({ snapshotId: body.snapshotId, vercelUrl: url, githubUrl: null }));
-    }
+    await recordDeployment({ projectId: body.projectId, files, vercelUrl: url });
     return Response.json({ url, deployment });
   } catch (error) {
     const message = error instanceof Error ? error.message : "vercel_deploy_failed";
