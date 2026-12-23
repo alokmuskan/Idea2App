@@ -5,7 +5,7 @@
 import { SYSTEM_PROMPT } from "../../../lib/systemPrompt.js";
 import { classifyIntent } from "../../../lib/intentClassifier.js";
 import { runPlanningStep } from "../../../lib/planningStep.js";
-import { streamText } from "../../../lib/providers.js";
+import { getDefaultProviderId, getProviderConfig, streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
 import { fireAndForget, insertPrompt } from "../../../lib/supabase.js";
 import { rejectCrossSite } from "../../../lib/requestGuard.js";
@@ -127,7 +127,12 @@ export async function POST(req) {
     return Response.json({ error: "messages is required" }, { status: 400 });
   }
 
-  const provider = body.provider || "groq";
+  let provider;
+  try {
+    provider = getProviderConfig(body.provider || getDefaultProviderId()).id;
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
   const model = body.model || null;
   const temperature = body.temperature;
   const maxTokens = body.maxTokens;

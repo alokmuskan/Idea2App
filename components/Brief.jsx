@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import ProviderPicker from "./ProviderPicker.jsx";
 
 const templates = [
   {
@@ -192,6 +193,7 @@ export default function Brief({ onSubmit }) {
               />
             </label>
           ))}
+          <ProviderPicker />
           <button
             type="submit"
             disabled={!canSubmit}

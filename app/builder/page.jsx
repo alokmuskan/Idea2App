@@ -9,9 +9,11 @@ import FileLog from "../../components/FileLog.jsx";
 import FilesChanged from "../../components/FilesChanged.jsx";
 import Preview from "../../components/Preview.jsx";
 import ProgressBar from "../../components/ProgressBar.jsx";
+import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
+import { loadProviderChoice } from "../../lib/providerChoice.js";
 
 function readStored(key, fallback) {
   if (typeof window === "undefined") return fallback;
@@ -246,7 +248,12 @@ export default function BuilderPage() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planOnly: true, previousPlan, messages: [{ role: "user", content }] }),
+        body: JSON.stringify({
+          planOnly: true,
+          provider: loadProviderChoice(),
+          previousPlan,
+          messages: [{ role: "user", content }],
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Planning failed: ${res.status}`);
@@ -379,7 +386,10 @@ export default function BuilderPage() {
             {brief?.problem ? `Brief: ${brief.problem}` : "Start a project from the landing page."}
           </p>
         </div>
-        <FilesChanged count={filesChanged} />
+        <div className="flex flex-wrap items-center gap-4">
+          <ProviderPicker disabled={isLoading} />
+          <FilesChanged count={filesChanged} />
+        </div>
       </header>
 
       <section className="mx-auto mt-6 grid max-w-7xl gap-6 lg:grid-cols-[1.1fr_1fr]">
