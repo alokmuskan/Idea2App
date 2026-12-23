@@ -180,10 +180,10 @@ async function visitPage(app, route, expect) {
   } catch {
     return { route, problem: "The page did not load" };
   }
-  // The first load can take a while: Vite prepares packages after the page itself has loaded.
+  // The first load can take most of a minute: Vite prepares large packages after the page has loaded.
   const isEmpty = (problem) => problem.startsWith("The page");
   let problem = await inspectPreview(app, expect);
-  for (let i = 0; i < 40 && isEmpty(problem); i += 1) {
+  for (let i = 0; i < 120 && isEmpty(problem); i += 1) {
     await wait(500);
     problem = await inspectPreview(app, expect);
   }

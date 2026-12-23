@@ -145,3 +145,18 @@ test("a fix gets the broken file and its neighbours, not the whole project", () 
   assert.deepEqual(omitted, ["src/pages/About.jsx", "src/components/HomeCard.jsx"]);
   assert.equal(selectFixFiles(files, "npm ERR! 404").files.length, files.length);
 });
+
+test("adds a missing entry script, and leaves working pages alone", async () => {
+  const page = async (body) => {
+    const engine = dryEngine();
+    const content = `<html><body><div id="root"></div>${body}</body></html>`;
+    await engine.writeFiles([{ path: "index.html", content }, { path: "src/main.jsx", content: "" }]);
+    return [content, contentOf(engine, "index.html")];
+  };
+  const [, repaired] = await page("<script>theme()</script>");
+  assert.match(repaired, /<script type="module" src="\/src\/main\.jsx"><\/script>\s*<\/body>/);
+  for (const tag of ['<script type="module" src="/src/main.jsx"></script>', "<script type='module'>import './src/main.jsx'</script>"]) {
+    const [before, after] = await page(tag);
+    assert.equal(after, before);
+  }
+});

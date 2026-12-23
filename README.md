@@ -51,6 +51,7 @@ and `SESSION_SECRET`. Projects saved before login was turned on are not shown af
 | `npm test` | Tests; no keys or internet needed |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |
+| `npm run bench` | Reliability benchmark; uses real AI quota, see [bench/README.md](bench/README.md) |
 | `npm start` | Serve the production build; needs login or `ALLOW_NO_LOGIN=1` |
 
 ## How it works
@@ -70,6 +71,7 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 | `lib/chatOrchestrator.js`, `lib/parser.js` | Turn the AI's reply into files and commands |
 | `lib/engine.js`, `lib/webcontainer.js` | Run the generated app |
 | `lib/appHealer.js` | Detect and fix errors in the running app |
+| `lib/projectRepairs.js` | Fix common mistakes without AI, such as missing packages |
 | `lib/shipping.js` | GitHub and Vercel |
 
 ## Security
