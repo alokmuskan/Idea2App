@@ -97,6 +97,14 @@ export const bugs = [
     route: "/",
     expect: "Your library",
   },
+  {
+    id: "blank-page",
+    file: "src/context/BooksContext.jsx",
+    find: ">{children}</BooksContext.Provider>",
+    replace: " />",
+    route: "/",
+    expect: "Educated",
+  },
 ];
 
 // Returns a copy of the files with one bug planted.

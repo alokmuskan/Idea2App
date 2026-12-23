@@ -7,7 +7,8 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 
 - **Plan first:** review, change or regenerate the plan before anything is built.
 - **Live build:** files stream in and the app runs in the browser with WebContainers.
-- **Self-healing:** compile errors and crashes are sent to the AI, fixed and rechecked, up to three times per message.
+- **Click to edit:** pick an element in the preview and describe the change; only its file is touched.
+- **Self-healing:** compile errors, crashes and blank pages are sent to the AI, fixed and rechecked, up to three times per message.
 - **Name and logo:** suggested with the plan, editable, and added to the app.
 - **Choice of AI:** Groq, OpenAI, Claude or Gemini.
 - **Saved projects:** stored in Supabase and reopened from the landing page (optional).
@@ -70,6 +71,7 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 | `lib/providers.js` | One interface for all AI providers |
 | `lib/chatOrchestrator.js`, `lib/parser.js` | Turn the AI's reply into files and commands |
 | `lib/engine.js`, `lib/webcontainer.js` | Run the generated app |
+| `lib/previewBridge.js`, `lib/elementEdit.js` | Pick an element in the preview and edit only its file |
 | `lib/appHealer.js` | Detect and fix errors in the running app |
 | `lib/projectRepairs.js` | Fix common mistakes without AI, such as missing packages |
 | `lib/shipping.js` | GitHub and Vercel |

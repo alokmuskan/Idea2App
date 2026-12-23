@@ -2,9 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export default function Chat({ messages, onSend, isLoading }) {
+// target: { file, tag, text } of the element the next message is about, or null.
+export default function Chat({ messages, onSend, isLoading, target, onClearTarget }) {
   const [input, setInput] = useState("");
   const listRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (target) inputRef.current?.focus();
+  }, [target]);
 
   useEffect(() => {
     // Scroll only the message list; scrollIntoView would move the whole page.
@@ -55,11 +61,23 @@ export default function Chat({ messages, onSend, isLoading }) {
 
       <form onSubmit={handleSubmit} className="border-t border-border/70 px-5 py-4">
         <div className="flex flex-col gap-3">
+          {target ? (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-accent bg-white/80 px-4 py-2 text-sm">
+              <p className="min-w-0 truncate">
+                <span className="font-semibold">{target.text || `<${target.tag}>`}</span>
+                <span className="text-muted"> in {target.file}</span>
+              </p>
+              <button type="button" onClick={onClearTarget} className="text-xs font-semibold text-accent">
+                Clear
+              </button>
+            </div>
+          ) : null}
           <textarea
+            ref={inputRef}
             rows={3}
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Describe the next change or idea..."
+            placeholder={target ? "Describe the change to this element..." : "Describe the next change or idea..."}
             className="w-full rounded-2xl border border-border bg-white/80 px-4 py-3 text-sm shadow-soft outline-none transition focus:border-accent"
           />
           <button

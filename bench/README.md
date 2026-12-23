@@ -12,7 +12,7 @@ npm run bench                       # everything that has not run yet
 | Suite | What it measures |
 |---|---|
 | `ideas` | 30 fixed app ideas: does the generated app work, with and without self-healing? |
-| `bugs` | 12 bugs planted in `fixture/`: how often does self-healing repair them? |
+| `bugs` | 13 bugs planted in `fixture/`: how often does self-healing repair them? |
 
 Results go to `results/<name>/`. Running the command again continues where it stopped, so a run can be
 spread over several days. Use `--name` to start a separate run, for example to compare two models.

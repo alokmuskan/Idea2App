@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AccountMenu from "../../components/AccountMenu.jsx";
 import BrandLogo from "../../components/BrandLogo.jsx";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
@@ -15,6 +15,7 @@ import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
+import { findElementFile } from "../../lib/previewBridge.js";
 import { getProjectId, saveCurrentProject } from "../../lib/currentProject.js";
 import { loadProviderChoice } from "../../lib/providerChoice.js";
 
@@ -66,6 +67,9 @@ export default function BuilderPage() {
   const [hasBuilt, setHasBuilt] = useState(false);
   // "" until the first save, and always when Supabase is not set up.
   const [saveLabel, setSaveLabel] = useState("");
+  // Picking an element in the preview, and the element the next message is about.
+  const [selecting, setSelecting] = useState(false);
+  const [target, setTarget] = useState(null);
   const isLoadingRef = useRef(false);
   const toastTimerRef = useRef(null);
 
@@ -303,6 +307,16 @@ export default function BuilderPage() {
     }
   }
 
+  const handleSelect = useCallback(async (element) => {
+    setSelecting(false);
+    const runtime = await getBuilderRuntime();
+    const file = findElementFile(element, runtime.engine.getFiles());
+    if (file) setTarget({ ...element, file });
+    else showToast("Could not tell which file this element comes from. Describe the change in chat instead.");
+  }, []);
+
+  const handleBlank = useCallback((route) => emitBuilderEvent(BUILDER_EVENTS.PREVIEW_BLANK, { route }), []);
+
   function handleChatSend(text) {
     if (!needsApproval) return handleSend(text);
     // Nothing is built yet, so treat the message as feedback on the plan.
@@ -315,10 +329,13 @@ export default function BuilderPage() {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
     setIsLoading(true);
-    setProgressLabel(approvedPlan ? "Generating files" : "Planning");
-    setProgress(approvedPlan ? 35 : 20);
+    setSelecting(false);
+    const skipsPlan = Boolean(approvedPlan || target);
+    setProgressLabel(skipsPlan ? "Generating files" : "Planning");
+    setProgress(skipsPlan ? 35 : 20);
 
-    const nextMessages = [...messages, { role: "user", content: text }];
+    const content = target ? `${text}\n\n(Selected: <${target.tag}> in ${target.file})` : text;
+    const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
 
     try {
@@ -330,6 +347,8 @@ export default function BuilderPage() {
             ? [{ role: "user", content: briefToPrompt(brief) }, ...nextMessages]
             : nextMessages,
           brand,
+          target,
+          request: text,
           ...(approvedPlan ? { intent: "create", plan: approvedPlan } : {}),
           stream: true,
         },
@@ -357,6 +376,7 @@ export default function BuilderPage() {
 
       setFilesChanged(result.filesWritten || 0);
       if (result.filesWritten) setHasBuilt(true);
+      setTarget(null);
       const reply =
         result.intent === "explain"
           ? result.explanation || "No explanation was returned."
@@ -446,7 +466,13 @@ export default function BuilderPage() {
             isLoading={isLoading}
             autoCollapse={files.length > 0}
           />
-          <Chat messages={messages} onSend={handleChatSend} isLoading={isLoading} />
+          <Chat
+            messages={messages}
+            onSend={handleChatSend}
+            isLoading={isLoading}
+            target={target}
+            onClearTarget={() => setTarget(null)}
+          />
           <ProgressBar label={progressLabel} progress={progress} />
           <FileLog files={files} onCopy={handleCopy} />
           <ShellLog lines={shellLines} />
@@ -458,6 +484,11 @@ export default function BuilderPage() {
             title={brand?.name || brief?.coreAction || "Generated app"}
             reload={previewReload}
             onLoaded={() => emitBuilderEvent(BUILDER_EVENTS.PREVIEW_LOADED)}
+            selecting={selecting}
+            canSelect={hasBuilt && !isLoading}
+            onSelectingChange={setSelecting}
+            onSelect={handleSelect}
+            onBlank={handleBlank}
           />
           <DeployBar
             onDeploy={handleDeploy}

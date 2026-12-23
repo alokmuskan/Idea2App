@@ -114,6 +114,7 @@ function enqueueEvent(controller, encoder, event, data) {
 // POST /api/chat
 // Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
 // planOnly returns just { plan, brand } as JSON; plan is a user-approved plan to build from.
+// skipPlan saves a request for changes too small to need a plan.
 export async function POST(req) {
   const { rejected } = authorize(req);
   if (rejected) return rejected;
@@ -166,7 +167,7 @@ export async function POST(req) {
 
   let plan = typeof body.plan === "string" ? body.plan : "";
   // Planning step is only useful for create/refine flows.
-  if (!plan && (intent === "create" || intent === "refine")) {
+  if (!plan && !body.skipPlan && (intent === "create" || intent === "refine")) {
     try {
       ({ plan } = await runPlanningStep({ messages, projectState, provider }));
     } catch {
