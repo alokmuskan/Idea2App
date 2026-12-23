@@ -13,6 +13,7 @@ import Preview from "../../components/Preview.jsx";
 import ProgressBar from "../../components/ProgressBar.jsx";
 import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
+import VersionHistory from "../../components/VersionHistory.jsx";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
 import { findElementFile } from "../../lib/previewBridge.js";
@@ -69,6 +70,8 @@ export default function BuilderPage() {
   const [saveLabel, setSaveLabel] = useState("");
   // Result of the layout check after a build, or "".
   const [layoutLabel, setLayoutLabel] = useState("");
+  // Saved versions of the project, oldest first.
+  const [versions, setVersions] = useState([]);
   // Picking an element in the preview, and the element the next message is about.
   const [selecting, setSelecting] = useState(false);
   const [target, setTarget] = useState(null);
@@ -142,6 +145,7 @@ export default function BuilderPage() {
         if (!alive) return;
         const snapshot = runtime.getSnapshot();
         if (snapshot.files.length) setFiles(snapshot.files.map((file) => ({ ...file, status: "done" })));
+        setVersions(snapshot.versions);
         if (snapshot.previewUrl) setPreviewUrl(snapshot.previewUrl);
         if (restoring && !isLoadingRef.current) {
           setProgressLabel("Ready");
@@ -253,6 +257,11 @@ export default function BuilderPage() {
       if (state === "found") setLayoutLabel(problems);
     };
 
+    const handleVersions = (event) => {
+      setVersions(event.detail.versions);
+      if (event.detail.error) showToast(`Could not save a version: ${event.detail.error.message || "unknown error"}`);
+    };
+
     const handleFilesChanged = (event) => {
       const count = Number(event.detail?.count || 0);
       setFilesChanged(count);
@@ -266,6 +275,7 @@ export default function BuilderPage() {
     window.addEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
     window.addEventListener(BUILDER_EVENTS.HEALING, handleHealing);
     window.addEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
+    window.addEventListener(BUILDER_EVENTS.VERSIONS, handleVersions);
     window.addEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
 
     return () => {
@@ -277,6 +287,7 @@ export default function BuilderPage() {
       window.removeEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
       window.removeEventListener(BUILDER_EVENTS.HEALING, handleHealing);
       window.removeEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
+      window.removeEventListener(BUILDER_EVENTS.VERSIONS, handleVersions);
       window.removeEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
     };
   }, []);
@@ -424,6 +435,37 @@ export default function BuilderPage() {
     }
   }
 
+  async function handleRestore(version) {
+    if (isLoadingRef.current) return;
+    isLoadingRef.current = true;
+    setIsLoading(true);
+    setSelecting(false);
+    setTarget(null);
+    setProgressLabel("Restoring a version");
+    setProgress(50);
+    let runtime = null;
+    try {
+      runtime = await getBuilderRuntime();
+      const running = await runtime.restoreVersion(version.id);
+      // Also tells the AI, which reads this conversation, that later changes are gone.
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: `Went back to the version "${version.label}". Later changes were undone.` },
+      ]);
+      if (!running) showToast("The version was restored, but the preview did not start.");
+      setProgressLabel(running ? "Ready" : "Needs attention");
+      setProgress(100);
+    } catch (error) {
+      showToast(`Could not restore the version: ${error instanceof Error ? error.message : "unknown error"}`);
+      setProgressLabel("Error");
+      setProgress(0);
+    } finally {
+      if (runtime) setFiles(runtime.getSnapshot().files.map((file) => ({ ...file, status: "done" })));
+      isLoadingRef.current = false;
+      setIsLoading(false);
+    }
+  }
+
   function handleCopy(file) {
     if (!file?.content) return;
     navigator.clipboard?.writeText(file.content);
@@ -527,6 +569,7 @@ export default function BuilderPage() {
             isLoading={deployState.isLoading}
             disabled={files.length === 0}
           />
+          <VersionHistory versions={versions} onRestore={handleRestore} disabled={isLoading} />
         </div>
       </section>
 

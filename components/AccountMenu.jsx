@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { canLeaveCurrentProject, clearCurrentProject } from "../lib/currentProject.js";
+import { versionStore } from "../lib/versionStore.js";
 
 const LOGIN_ERRORS = {
   expired: "That sign-in expired. Please try again.",
@@ -35,6 +36,7 @@ export default function AccountMenu({ next = "/", disabled = false }) {
     }
     // The next person to use this browser must not see or save this project.
     clearCurrentProject();
+    await versionStore.clear().catch((error) => console.error("Could not clear the versions:", error));
     window.location.assign("/");
   }
 

@@ -9,6 +9,7 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Live build:** files stream in and the app runs in the browser with WebContainers.
 - **Click to edit:** pick an element in the preview and describe the change; only its file is touched.
 - **Self-healing:** compile errors, crashes and blank pages are sent to the AI, fixed and rechecked, up to three times per message.
+- **Version history:** every change is saved as a version. See what changed line by line, and go back to any version without losing the later ones.
 - **Long answers:** when an answer hits the output limit, the finished files are kept and the AI is asked for the missing ones.
 - **Layout check:** after each change, pages are measured at phone and desktop width; overlaps, sideways scrolling and cut-off text get one automatic fix, which is undone if it does not help.
 - **Name and logo:** suggested with the plan, editable, and added to the app.
@@ -77,6 +78,8 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 | `lib/engine.js`, `lib/webcontainer.js` | Run the generated app |
 | `lib/previewBridge.js`, `lib/elementEdit.js` | Pick an element in the preview and edit only its file |
 | `lib/appHealer.js` | Detect and fix errors in the running app |
+| `lib/versionHistory.js`, `lib/versionStore.js` | Save versions in the browser |
+| `lib/compareFiles.js` | Compare two versions line by line |
 | `lib/continueAnswer.js` | Finish answers that were cut off |
 | `lib/layoutCheck.js`, `lib/layoutHealer.js` | Measure the layout and fix mistakes |
 | `lib/projectRepairs.js` | Fix common mistakes without AI, such as missing packages |

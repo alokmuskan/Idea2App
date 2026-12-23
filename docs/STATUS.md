@@ -12,14 +12,14 @@ the [README](../README.md).
    git switch feature/click-to-edit
    npm install
    npm run bench -- --name baseline
-   git switch feature/visual-check
+   git switch feature/version-history
    ```
 
    Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
    when started again.
 2. **Decide on the AI screenshot check** (see "Left to do").
-3. **Run the "after" benchmark** on `feature/visual-check` with `--name visual-check`, and compare.
-4. **Merge.** `feature/visual-check` contains everything. It has not been pushed.
+3. **Run the "after" benchmark** on `feature/version-history` with `--name visual-check`, and compare.
+4. **Merge.** `feature/version-history` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -29,7 +29,8 @@ the [README](../README.md).
 | `fix/core-pipeline` | Everything up to the Next.js 16 upgrade | Yes |
 | `feature/benchmark` | The above, plus the benchmark and repair fixes | No |
 | `feature/click-to-edit` | The above, plus click to edit and blank page detection | No |
-| `feature/visual-check` | **All work so far** | No |
+| `feature/visual-check` | The above, plus the layout check and continued answers | No |
+| `feature/version-history` | **All work so far** | No |
 | `upgrade/next-16` | Same as `fix/core-pipeline`; can be deleted | No |
 
 ## Done
@@ -43,6 +44,7 @@ the [README](../README.md).
 | Small repairs: missing packages and script tags, no AI needed | Saved real apps |
 | Fitting requests into small provider limits | Real Groq |
 | Click to edit | Real Groq, React 18 and 19 |
+| Version history: compare and restore earlier versions | Simulated AI, in Chrome |
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
@@ -52,7 +54,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 78 tests without keys or internet.
+`npm test` runs 83 tests without keys or internet.
 
 ## Left to do
 
@@ -72,8 +74,6 @@ the [README](../README.md).
 - Automatic repairs and click-to-edit changes are not continued, because they are small.
 
 **Later features**
-- *Version history:* save a version after each change, compare and restore. The `snapshots` table exists,
-  but is only used for deploys.
 - *Real backends:* generated apps get Supabase tables and login. Needs its own plan, mainly for access
   rules and keeping keys safe.
 
@@ -93,6 +93,8 @@ besides Groq that you plan to use.
   self-healing send only the files involved.
 - The benchmark checks that every page opens, shows content and throws no error. It does not check that
   features behave correctly.
+- Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
+  a project to another computer, and signing out deletes them.
 - Generated apps are frontend only.
 
 ## What real runs taught us
