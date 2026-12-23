@@ -24,6 +24,7 @@ function setup({ failing = false } = {}) {
     createVersionHistory({
       store,
       getProjectId: () => project.id,
+      ensureProjectId: () => (project.id ||= "new"),
       getFiles: () => project.files,
       onChange: ({ error }) => error && errors.push(error.message),
     });
@@ -57,6 +58,35 @@ test("continues the history after a reload", async () => {
   const history = create();
   await history.open();
   assert.equal(history.list().length, 2);
+});
+
+test("saves nothing after signing out or opening another project", async () => {
+  for (const id of [null, "p2"]) {
+    const { create, project, saved, errors } = setup();
+    project.files = [file("a", "1")];
+    const history = create();
+    await history.open();
+    project.id = id;
+    project.files = [file("a", "2")];
+    await history.amend();
+    await history.record("late");
+    assert.equal(project.id, id, "creates no new id");
+    assert.deepEqual(saved.map((v) => [v.projectId, v.files[0].content]), [["p1", "1"]]);
+    assert.equal(errors.length, 2);
+  }
+});
+
+test("follows a project that continues under a new id", async () => {
+  const { create, project, saved } = setup();
+  project.files = [file("a", "1")];
+  const history = create();
+  await history.open();
+  project.id = "copy";
+  saved[0].projectId = "copy";
+  history.moved({ from: "p1", to: "copy" });
+  project.files = [file("a", "2")];
+  await history.amend();
+  assert.deepEqual(saved.map((v) => [v.projectId, v.files[0].content]), [["copy", "2"]]);
 });
 
 test("a version that cannot be saved is reported and stops nothing", async () => {

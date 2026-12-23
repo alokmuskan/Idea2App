@@ -54,7 +54,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 83 tests without keys or internet.
+`npm test` runs 85 tests without keys or internet.
 
 ## Left to do
 
@@ -95,6 +95,8 @@ besides Groq that you plan to use.
   features behave correctly.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
   a project to another computer, and signing out deletes them.
+- With two builder tabs open, the tab used last overwrites the project files in the browser. This includes a
+  tab left open after signing out in another one. Versions are protected against this, the files are not.
 - Generated apps are frontend only.
 
 ## What real runs taught us

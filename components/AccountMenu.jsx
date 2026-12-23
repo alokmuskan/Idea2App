@@ -36,7 +36,14 @@ export default function AccountMenu({ next = "/", disabled = false }) {
     }
     // The next person to use this browser must not see or save this project.
     clearCurrentProject();
-    await versionStore.clear().catch((error) => console.error("Could not clear the versions:", error));
+    try {
+      await versionStore.clear();
+    } catch {
+      window.alert(
+        "You are signed out, but the saved versions of your projects could not be deleted. " +
+          "On a shared computer, clear this site's data in the browser settings."
+      );
+    }
     window.location.assign("/");
   }
 
