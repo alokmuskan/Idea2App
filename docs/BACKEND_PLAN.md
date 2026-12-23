@@ -68,9 +68,8 @@ Changed: `lib/systemPrompt.js`, `lib/planningStep.js`, `lib/parser.js`, `lib/cha
   They are sent only when the option is on.
 - **Login emails.** Supabase can require users to confirm their address, and its built-in email is meant for
   testing. The panel has to explain this.
-- **Restoring a version** changes the code but not the database. The version list has to say so.
+- **Restoring a version** changes the code but not the database. The version list has to say so (still to do).
 - **Self-healing** must not "fix" a missing table by changing code. That error should point to the SQL instead.
-
 - **Rows shared between two people** are not possible yet: a lender cannot see who asked to borrow something. The
   planner is told to leave such features out. A third access level, "also visible to the owner of the referenced
   row", would allow them.

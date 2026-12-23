@@ -1,11 +1,18 @@
 # Project status
 
-Last updated 23 December 2026. Start here when picking the project up again. Setup and structure are in
+Last updated 24 December 2026. Start here when picking the project up again. Setup and structure are in
 the [README](../README.md).
 
 ## Pick up here
 
-1. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
+The work in progress is **real backends** (generated apps with a database and login), on `feature/backends`.
+Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
+
+1. **Confirm step 4 with real Groq.** The daily limit ran out on 24 December before the last changes to the AI's
+   instructions could be tried. Run `npm run dev`, enter an idea, tick "Use a real database", connect Supabase,
+   run the setup SQL and build. Then sign up, add something and open its page.
+2. **Build step 5:** new kinds of data in an app that is already built.
+3. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
    code from before the layout check, so the two runs can be compared:
 
    ```
@@ -13,13 +20,14 @@ the [README](../README.md).
    npm install
    npm run bench -- --name baseline
    git switch feature/backends
+   npm install
    ```
 
    Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
    when started again.
-2. **Decide on the AI screenshot check** (see "Left to do").
-3. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
-4. **Merge.** `feature/backends` contains everything. It has not been pushed.
+4. **Decide on the AI screenshot check** (see "Left to do").
+5. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
+6. **Merge.** `feature/backends` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -52,6 +60,7 @@ the [README](../README.md).
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
+| Real database and login for generated apps (steps 1 to 4) | Simulated AI in Chrome with two accounts; our SQL on a real Postgres; two real Groq builds, see below; not yet on Supabase |
 | OpenAI, Claude and Gemini | Simulated only |
 | Saved projects (Supabase) | A local stand-in only |
 | GitHub login | Simulated only |
@@ -77,15 +86,34 @@ the [README](../README.md).
   limit, where the builder first has to wait up to a minute for the quota. The "after" benchmark covers it.
 - Automatic repairs and click-to-edit changes are not continued, because they are small.
 
-**Later features**
-- *Real backends:* generated apps get a database and login. The plan is in
-  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 to 4 of 7 are done: "Use a real database" next to
-  the plan gives the generated app login and saved data. Tried with real Groq and simulated Supabase replies
-  (our SQL on a real Postgres), not yet on Supabase itself. Of two real Groq builds, the first worked but
-  would have failed to open a book (ids treated as numbers), and the second had a typo that could not be repaired
-  because the daily limit was used up. The instructions were improved afterwards, so build again to confirm. The
-  tables are fixed once the app is built. Next is
-  step 5, later changes to the data.
+**Real backends** (plan and design: [BACKEND_PLAN.md](BACKEND_PLAN.md))
+
+How it works now: "Use a real database" next to the plan makes the planner describe what the app stores. Our
+code checks that and writes the SQL, the access rules and `src/lib/db.js`; the AI only calls that file. The
+Database panel connects the user's own Supabase project, shows the SQL to paste, and checks the result.
+
+| Step | State |
+|---|---|
+| 1. Data description to SQL and access rules | Done |
+| 2. Login and data file for the app | Done |
+| 3. Database panel: connect, copy SQL, check | Done |
+| 4. Planning and building apps that use it | Done; confirm with real Groq |
+| 5. Later changes to the data | **Next.** The tables are fixed after the first build, and the SQL cannot add a field to an existing table |
+| 6. Deploy | A note on setting the site address in Supabase, which login emails need |
+| 7. Real test on Supabase with two accounts | Needs a free Supabase project |
+
+Two real Groq builds of a reading list app:
+- The first worked: sign-up and the empty list. Opening a book would have failed, because the AI treated ids as
+  numbers. The instructions now say that ids are texts.
+- The second had a typo in an import. Self-healing could not run because the daily limit was used up. Its plan
+  also had public reviews of private books, which is now refused, and it confused what `logIn` returns, which
+  is now the same as for `signUp`.
+
+Also open:
+- The version list should say that restoring a version changes the code but not the database.
+- People cannot share private rows with each other: a lender cannot see who asked to borrow something. A third
+  access level would allow it (see the risks in the plan).
+- An app that was built without a database cannot switch to one.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.
@@ -108,7 +136,7 @@ besides Groq that you plan to use.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
   a project to another computer, and signing out deletes them.
 - The AI usage limit covers AI tokens only, not deploys with the server's Vercel token.
-- Generated apps are frontend only.
+- Generated apps have no server code of their own. With a real database, they talk to Supabase from the browser.
 
 ## What real runs taught us
 
@@ -119,6 +147,7 @@ These problems never showed up with simulated AI, so try changes with a real mod
 | Code imports packages that `package.json` lacks | Well-known ones are added automatically (`lib/projectRepairs.js`) |
 | Groq refused every repair as too large (error 413) | Send fewer files and reserve less room for the answer |
 | `index.html` did not load the app, so the page stayed blank | The script tag is added automatically |
+| The AI treats database ids as numbers | The instructions say that ids are texts |
 | Files wrapped in `<![CDATA[...]]>` | Unwrapped in `lib/parser.js` |
 | Large packages take over 20 seconds on first load | The benchmark waits up to a minute |
 
