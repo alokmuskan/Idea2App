@@ -1,6 +1,6 @@
 # Plan: real backends for generated apps
 
-Status: approved. Step 1 is done. The builder does not use it yet.
+Status: approved. Steps 1 and 2 are done. The builder does not use them yet.
 
 ## Goal
 
@@ -42,7 +42,7 @@ Each step works and is tested on its own.
 1. **Data model to SQL (done).** `lib/dataModel.js` checks the model, `lib/backendSql.js` writes tables, grants and
    rules. Tests run on a real Postgres (PGlite, a new dev dependency) and try to read and change another
    user's rows.
-2. **Client file.** Our code writes `src/lib/db.js` into the app: sign up, log in, log out, and list, add,
+2. **Client file (done).** `lib/backendClient.js`. Our code writes `src/lib/db.js` into the app: sign up, log in, log out, and list, add,
    change and delete per table. AI edits to this file are ignored.
 3. **Connect panel.** Paste the URL and publishable key, copy the SQL, press "Check". The check confirms that
    the tables exist and that a signed-out visitor cannot read private ones.

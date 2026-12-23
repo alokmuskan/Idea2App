@@ -58,7 +58,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 109 tests without keys or internet.
+`npm test` runs 115 tests without keys or internet.
 
 ## Left to do
 
@@ -79,8 +79,8 @@ the [README](../README.md).
 
 **Later features**
 - *Real backends:* generated apps get a database and login. The plan is in
-  [BACKEND_PLAN.md](BACKEND_PLAN.md). Step 1 of 7 is done (data model to SQL); nothing in the builder
-  uses it yet. Next is step 2, the client file.
+  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 and 2 of 7 are done (data model to SQL, and the
+  file for login and data); nothing in the builder uses them yet. Next is step 3, the connect panel.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.
