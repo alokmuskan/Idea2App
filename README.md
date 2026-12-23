@@ -1,0 +1,80 @@
+# Idea2App
+
+Describe a product in four answers and get a working React app: planned, built, previewed in your
+browser, fixed when it breaks, and shipped to GitHub and Vercel.
+
+## Features
+
+- **Plan first:** review, change or regenerate the plan before anything is built.
+- **Live build:** files stream in and the app runs in the browser with WebContainers.
+- **Self-healing:** compile errors and crashes are sent to the AI, fixed and rechecked, up to three times per message.
+- **Name and logo:** suggested with the plan, editable, and added to the app.
+- **Choice of AI:** Groq, OpenAI, Claude or Gemini.
+- **Saved projects:** stored in Supabase and reopened from the landing page (optional).
+- **Push & Deploy:** to GitHub and Vercel (optional).
+
+Generated apps are frontend only: React, Vite, Tailwind CSS and React Router, with sample data and
+localStorage in place of a backend.
+
+## Run it
+
+You need Node.js 22.7 or newer and one AI key. [Groq](https://console.groq.com/keys) is the default.
+
+```
+npm install
+copy .env.example .env.local
+npm run dev
+```
+
+On macOS or Linux, use `cp` instead of `copy`. Add your key to `.env.local`, then open
+http://localhost:3000. WebContainers work best in Chrome or Edge.
+
+## Optional setup
+
+Every setting is explained in [.env.example](.env.example). Restart the server after changing one.
+
+**Saved projects.** Create a Supabase project, run [supabase/schema.sql](supabase/schema.sql) in its
+SQL Editor, then set `SUPABASE_URL` and `SUPABASE_KEY`. Run the file again after updates that change it.
+
+**GitHub login.** Create an OAuth app under GitHub > Settings > Developer settings, with the callback
+URL `http://localhost:3000/api/auth/callback`. Then set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`
+and `SESSION_SECRET`. Projects saved before login was turned on are not shown afterwards.
+
+**Push & Deploy.** Set `VERCEL_TOKEN`. GitHub pushes use the signed-in user's account, or
+`GITHUB_TOKEN` when login is off.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm test` | Tests; no keys or internet needed |
+| `npm run lint` | ESLint |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build; needs login or `ALLOW_NO_LOGIN=1` |
+
+## How it works
+
+```
+Brief -> plan and brand -> your approval -> files stream in -> npm install -> live preview
+                                                  ^                              |
+                                                  +------- automatic fixes <-----+
+```
+
+| Path | Purpose |
+|---|---|
+| `app/api/chat` | Planning, intent detection and code generation |
+| `app/api/auth`, `lib/auth.js` | GitHub login and access rules |
+| `app/api/projects`, `lib/supabase.js` | Saved projects |
+| `lib/providers.js` | One interface for all AI providers |
+| `lib/chatOrchestrator.js`, `lib/parser.js` | Turn the AI's reply into files and commands |
+| `lib/engine.js`, `lib/webcontainer.js` | Run the generated app |
+| `lib/appHealer.js` | Detect and fix errors in the running app |
+| `lib/shipping.js` | GitHub and Vercel |
+
+## Security
+
+- `npm run dev` and `npm start` accept connections from your own computer only.
+- API keys stay on the server. The login session is an encrypted cookie that page scripts cannot read.
+- **Not ready to host publicly yet:** Next.js 14 has known vulnerabilities and must be upgraded first.
+  Hosting also needs GitHub login and `APP_ORIGIN`, and a start command that listens on the host's address.
