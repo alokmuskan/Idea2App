@@ -4,6 +4,7 @@ import { POST as chat } from "../app/api/chat/route.js";
 import { GET as usage } from "../app/api/usage/route.js";
 import { SESSION_COOKIE } from "../lib/auth.js";
 import { sealCookie } from "../lib/session.js";
+import { estimateTokens } from "../lib/usageLog.js";
 import { json, request, stubFetch, wait } from "./helpers.mjs";
 
 const message = { role: "user", content: "x" };
@@ -65,11 +66,37 @@ test("a stream is counted when it ends, also when it is cut off", async () => {
     return { count: await used("ann"), prompt: JSON.stringify(calls[0].body).length / 4, cap: calls[0].body.max_completion_tokens };
   };
   assert.equal((await run(hi, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 50 } })).count, 150);
+  const report = { choices: [], usage: { prompt_tokens: 700, completion_tokens: 900 } };
+  assert.equal((await run(hi, cutOff, report)).count, 1600, "the report after a cut-off answer is read");
   // Without a report, what was sent and received is estimated.
   let result = await run(long);
   assert.ok(result.count >= 10000 + result.prompt, "a long answer that broke off");
   result = await run(hi, cutOff);
   assert.ok(result.count >= result.cap + result.prompt, "hidden reasoning up to the output limit");
+});
+
+test("a prompt that does not fit what is left is not sent", async () => {
+  const calls = stubFetch(() => reply(1));
+  // Written out with indentation, this small request would become a huge prompt.
+  const nested = (depth) => JSON.parse("[".repeat(depth) + "]".repeat(depth));
+  assert.equal((await send("ann", { projectState: { a: nested(1500) } })).status, 200);
+  assert.ok(JSON.stringify(calls[0].body).length < 20000);
+
+  // The planner sends the request a first time and uses most of what was set aside.
+  calls.length = 0;
+  stubFetch((call) => {
+    calls.push(call);
+    return json({ choices: [{ message: { content: "1. x" } }], usage: { prompt_tokens: 11500, completion_tokens: 0 } });
+  });
+  const res = await send("bob", { intent: "refine" });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /too large for the AI tokens that are left/);
+  assert.equal(calls.length, 1);
+});
+
+test("text in other scripts counts as more tokens", () => {
+  assert.equal(estimateTokens("abcdefgh"), 2);
+  assert.equal(estimateTokens("日本語ab"), 4);
 });
 
 test("leaving before the end of an answer is counted in full", async () => {

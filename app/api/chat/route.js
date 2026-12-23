@@ -36,7 +36,7 @@ function getIntentDirective(intent) {
 function buildSystemContext({ projectState, intent, plan, files, brand }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
-  const sections = [SYSTEM_PROMPT, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`];
+  const sections = [SYSTEM_PROMPT, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state)}`];
   if (plan) sections.push(`APPROVED PLAN (implement this):\n${plan}`);
   if (brand && intent === "create") {
     sections.push(
@@ -126,11 +126,10 @@ export async function POST(req) {
   if (rejected) return rejected;
 
   let body = null;
-  let requestChars = 0;
+  let requestText = "";
   try {
-    const text = await req.text();
-    requestChars = text.length;
-    body = JSON.parse(text);
+    requestText = await req.text();
+    body = JSON.parse(requestText);
   } catch {
     // Handled below.
   }
@@ -149,7 +148,7 @@ export async function POST(req) {
     return Response.json({ error: error.message }, { status: 400 });
   }
 
-  const usage = await startUsage(user, requestChars);
+  const usage = await startUsage(user, requestText);
   if (usage.rejected) return usage.rejected;
   return meterUsage(usage.budget, async (totals) => {
     const finish = () => usage.finish(totals.tokens);
