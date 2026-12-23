@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AccountMenu from "../../components/AccountMenu.jsx";
+import BackendPanel from "../../components/BackendPanel.jsx";
 import BrandLogo from "../../components/BrandLogo.jsx";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
 import Chat from "../../components/Chat.jsx";
@@ -21,6 +22,7 @@ import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
 import { findElementFile } from "../../lib/previewBridge.js";
 import { getProjectId, saveCurrentProject } from "../../lib/currentProject.js";
+import { sanitizeBackend } from "../../lib/projectBackend.js";
 import { loadProviderChoice } from "../../lib/providerChoice.js";
 
 function readStored(key, fallback) {
@@ -54,6 +56,8 @@ export default function BuilderPage() {
   const [plan, setPlan] = useState("");
   // { name, symbol, from, to } of the generated app, or null.
   const [brand, setBrand] = useState(null);
+  // The generated app's own database, or null; see lib/projectBackend.js.
+  const [backend, setBackend] = useState(null);
   const [files, setFiles] = useState([]);
   const [progressLabel, setProgressLabel] = useState("Idle");
   const [progress, setProgress] = useState(0);
@@ -103,6 +107,7 @@ export default function BuilderPage() {
     setBrief(readStored("builder:brief", null));
     setPlan(readStored("builder:plan", ""));
     setBrand(readStored("builder:brand", null));
+    setBackend(sanitizeBackend(readStored("builder:backend", null)));
     setHasBuilt(readStored("builder:files", []).length > 0);
     setHydrated(true);
   }, [tabStatus]);
@@ -123,6 +128,11 @@ export default function BuilderPage() {
     localStorage.setItem("builder:brand", JSON.stringify(brand));
   }, [brand, hydrated]);
 
+  useEffect(() => {
+    if (!hydrated || !isActiveTab()) return;
+    localStorage.setItem("builder:backend", JSON.stringify(backend));
+  }, [backend, hydrated]);
+
   // Copy the project to the database once things settle after a change.
   useEffect(() => {
     if (!hydrated || isLoading) return;
@@ -140,7 +150,7 @@ export default function BuilderPage() {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [messages, plan, brand, files, hydrated, isLoading]);
+  }, [messages, plan, brand, backend, files, hydrated, isLoading]);
 
   // Arriving from the landing page with a new brief: draft the plan right away.
   useEffect(() => {
@@ -484,6 +494,12 @@ export default function BuilderPage() {
     }
   }
 
+  function handleConnect(connection) {
+    setBackend((prev) =>
+      sanitizeBackend({ appId: prev?.appId ?? crypto.randomUUID(), model: prev?.model ?? null, connection })
+    );
+  }
+
   function handleCopy(file) {
     if (!file?.content) return;
     navigator.clipboard?.writeText(file.content);
@@ -593,6 +609,7 @@ export default function BuilderPage() {
             isLoading={deployState.isLoading}
             disabled={files.length === 0}
           />
+          <BackendPanel backend={backend} onConnect={handleConnect} disabled={isLoading} />
           <VersionHistory versions={versions} onRestore={handleRestore} disabled={isLoading} />
         </div>
       </section>

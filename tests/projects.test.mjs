@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { PUT } from "../app/api/projects/[id]/route.js";
 import { getProject, listProjects, recordDeployment, saveProject } from "../lib/supabase.js";
-import { json, stubFetch } from "./helpers.mjs";
+import { json, request, stubFetch } from "./helpers.mjs";
 
 const FIELDS = { name: "a", files: [] };
 
@@ -35,6 +36,25 @@ test("reports a conflict instead of overwriting newer work", async () => {
   assert.equal(await saveProject("u1", "p1", FIELDS, 3), null);
   assert.equal(calls[0].url.searchParams.get("version"), "eq.3");
   assert.equal(await saveProject("u1", "p1", FIELDS, 0), null);
+});
+
+test("a project keeps its database settings, but never a secret key", async () => {
+  process.env.ALLOW_NO_LOGIN = "1";
+  const id = "11111111-1111-4111-8111-111111111111";
+  const model = { tables: [{ name: "notes", access: "private", fields: [{ name: "body", type: "text", required: false }] }] };
+  const url = "https://abcdefghijklmnopqrst.supabase.co";
+  const save = async (backend) => {
+    const calls = stubFetch(() => new Response(null, { status: 201 }));
+    const body = { files: [], messages: [], backend };
+    const res = await PUT(request(`/api/projects/${id}`, { method: "PUT", body }), { params: Promise.resolve({ id }) });
+    assert.equal(res.status, 200);
+    return calls[0].body.backend;
+  };
+  const backend = { appId: id, connection: { url, key: "sb_publishable_x" }, model };
+  assert.deepEqual(await save({ ...backend, extra: 1 }), backend);
+  assert.deepEqual(await save({ ...backend, connection: { url, key: "sb_secret_x" } }), { ...backend, connection: null });
+  assert.equal(await save({ ...backend, appId: "x" }), null);
+  assert.equal(await save("x"), null);
 });
 
 test("explains common setup mistakes", async () => {

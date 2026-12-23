@@ -42,7 +42,7 @@ export default function ProviderPicker({ disabled = false }) {
   }
 
   return (
-    <div className="grid gap-1 text-sm">
+    <div className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-1 text-sm">
       <label className="flex items-center gap-3 font-medium">
         <span className="whitespace-nowrap">AI provider</span>
         <select

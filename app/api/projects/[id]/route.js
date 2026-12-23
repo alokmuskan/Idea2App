@@ -1,6 +1,7 @@
 // Load (GET) or save (PUT) one of the user's projects.
 import { authorize } from "../../../../lib/auth.js";
 import { sanitizeBrand } from "../../../../lib/brand.js";
+import { sanitizeBackend } from "../../../../lib/projectBackend.js";
 import { getProject, isSupabaseConfigured, saveProject } from "../../../../lib/supabase.js";
 
 export const runtime = "nodejs";
@@ -21,6 +22,7 @@ function readFields(body) {
     brief: isObject(body.brief) ? body.brief : null,
     plan: isText(body.plan) ? body.plan : "",
     brand: sanitizeBrand(body.brand),
+    backend: sanitizeBackend(body.backend),
     messages: body.messages.map(({ role, content }) => ({ role, content })),
     files: body.files.map(({ path, content }) => ({ path, content })),
     project_state: isObject(body.projectState) ? body.projectState : {},
@@ -42,7 +44,7 @@ export async function GET(req, { params }) {
   }
 }
 
-// Body: { name, brief, plan, brand, messages, files, projectState, baseVersion }
+// Body: { name, brief, plan, brand, backend, messages, files, projectState, baseVersion }
 export async function PUT(req, { params }) {
   const { user, rejected } = authorize(req);
   if (rejected) return rejected;

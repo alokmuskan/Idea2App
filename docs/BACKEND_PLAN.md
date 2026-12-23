@@ -1,6 +1,6 @@
 # Plan: real backends for generated apps
 
-Status: approved. Steps 1 and 2 are done. The builder does not use them yet.
+Status: approved. Steps 1 to 3 are done. Generated apps do not use the database yet.
 
 ## Goal
 
@@ -44,7 +44,7 @@ Each step works and is tested on its own.
    user's rows.
 2. **Client file (done).** `lib/backendClient.js`. Our code writes `src/lib/db.js` into the app: sign up, log in, log out, and list, add,
    change and delete per table. AI edits to this file are ignored.
-3. **Connect panel.** Paste the URL and publishable key, copy the SQL, press "Check". The check confirms that
+3. **Connect panel (done).** `components/BackendPanel.jsx`, `lib/backendCheck.js`. Paste the URL and publishable key, copy the SQL, press "Check". The check confirms that
    the tables exist and that a signed-out visitor cannot read private ones.
 4. **Generation.** "Use a real database" next to the plan. The planner and system prompt then allow login and
    data through `src/lib/db.js` only. Without it, apps are built as they are today.

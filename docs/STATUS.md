@@ -58,7 +58,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 115 tests without keys or internet.
+`npm test` runs 118 tests without keys or internet.
 
 ## Left to do
 
@@ -79,15 +79,17 @@ the [README](../README.md).
 
 **Later features**
 - *Real backends:* generated apps get a database and login. The plan is in
-  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 and 2 of 7 are done (data model to SQL, and the
-  file for login and data); nothing in the builder uses them yet. Next is step 3, the connect panel.
+  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 to 3 of 7 are done: data model to SQL, the file
+  for login and data, and the "Database" panel (connect, copy the SQL, check). Generated apps do not use the
+  database yet, so the panel can only check the connection. Next is step 4, generation.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.
 
 **Before sharing it online**
 - Set `AI_DAILY_TOKENS_TOTAL`, because one person can have several GitHub accounts. If Supabase is used, run
-  `supabase/schema.sql` again: the usage limit needs its new table and functions.
+  `supabase/schema.sql` again: the usage limit needs its new table and functions, and saving projects needs the
+  new `backend` column.
 - GitHub login, `ALLOWED_GITHUB_USERS`, `APP_ORIGIN`, and a start command that listens on the host's address.
 - A demo video of about 60 seconds, and screenshots and an architecture diagram in the README.
 

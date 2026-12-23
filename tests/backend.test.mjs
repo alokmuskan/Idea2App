@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { checkBackend } from "../lib/backendCheck.js";
 import { buildBackendSql } from "../lib/backendSql.js";
 import { readDataModel } from "../lib/dataModel.js";
+import { json, stubFetch } from "./helpers.mjs";
 
 const APP = "11111111-1111-4111-8111-111111111111";
 const OTHER_APP = "22222222-2222-4222-8222-222222222222";
@@ -132,6 +134,61 @@ test("the longest allowed names work, also in tables that refer to each other", 
   assert.equal(rows[0].n, 8);
   // Reserved words are fine too.
   await asAdmin(buildBackendSql({ tables: [{ name: "order", access: "private", fields: [text("select"), text("user")] }] }, APP));
+});
+
+// Answers like Supabase's data API, by running the matching SQL on the test database.
+function serveTables(settings = { mailer_autoconfirm: true }) {
+  return stubFetch(async ({ url, method, headers }) => {
+    assert.equal(headers.get("apikey"), "sb_publishable_x");
+    if (url.pathname === "/auth/v1/settings") return json(settings);
+    const table = url.pathname.replace("/rest/v1/", "");
+    const sql =
+      method === "DELETE"
+        ? `delete from ${table} where id = '${url.searchParams.get("id").replace("eq.", "")}'`
+        : `select ${url.searchParams.get("select")} from ${table} limit 1`;
+    try {
+      await as(null, sql);
+      return json([]);
+    } catch (error) {
+      return json({ code: error.code, message: error.message }, 400);
+    }
+  });
+}
+const CONNECTION = { url: "https://abcdefghijklmnopqrst.supabase.co", key: "sb_publishable_x" };
+
+test("the check approves the setup SQL and notices missing or open tables", async () => {
+  const model = readDataModel(MODEL);
+  const problems = async (checked = model) => (await checkBackend(CONNECTION, checked)).problems.join(" ");
+  serveTables();
+  assert.deepEqual(await checkBackend(CONNECTION, model), { problems: [], notes: [] });
+  assert.equal((await db.query("select * from posts")).rows.length, 1, "nothing was deleted");
+
+  const larger = structuredClone(model);
+  larger.tables[0].fields.push({ name: "extra", type: "text", required: false });
+  assert.match(await problems(larger), /"bookings" lacks some fields/);
+  await asAdmin("grant select on bookings to anon");
+  assert.match(await problems(), /Visitors may read the private table "bookings"/);
+  await asAdmin(`${buildBackendSql(MODEL, APP)} grant delete on posts to anon; revoke select on comments from anon;`);
+  assert.match(await problems(), /may delete from the table "posts".*cannot read the public table "comments"/);
+  await asAdmin("drop table bookings");
+  assert.match(await problems(), /"bookings" does not exist yet/);
+});
+
+test("the check explains login settings and connection problems", async () => {
+  const settings = async (value) => {
+    serveTables(value);
+    return checkBackend(CONNECTION, null);
+  };
+  assert.match((await settings({ mailer_autoconfirm: false })).notes[0], /must confirm their email/);
+  assert.match((await settings({ disable_signup: true })).problems[0], /cannot sign up/);
+  assert.match((await settings({ external: { email: false } })).problems[0], /email is turned off/);
+
+  stubFetch(() => json({ message: "Invalid API key" }, 401));
+  await assert.rejects(checkBackend(CONNECTION, null), /does not accept this key/);
+  stubFetch(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  await assert.rejects(checkBackend(CONNECTION, null), /Could not reach the Supabase project/);
 });
 
 test("anything unusual in a data model is refused", () => {
