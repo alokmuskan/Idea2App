@@ -51,7 +51,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 75 tests without keys or internet.
+`npm test` runs 76 tests without keys or internet.
 
 ## Left to do
 

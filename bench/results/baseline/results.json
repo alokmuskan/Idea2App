@@ -212,14 +212,14 @@
     {
       "suite": "ideas",
       "id": "inventory",
-      "outcome": "provider_error",
+      "outcome": "first_try",
       "fixes": 0,
-      "pages": 0,
-      "seconds": 3,
-      "requests": 3,
-      "inputTokens": 382,
-      "outputTokens": 532,
-      "problem": "Error: Groq's usage limit was reached. Try again in 41 minutes."
+      "pages": 3,
+      "seconds": 61,
+      "requests": 2,
+      "inputTokens": 1280,
+      "outputTokens": 5589,
+      "problem": ""
     },
     {
       "suite": "ideas",
@@ -230,8 +230,20 @@
       "seconds": 3,
       "requests": 3,
       "inputTokens": 382,
-      "outputTokens": 469,
-      "problem": "Error: Groq's usage limit was reached. Try again in 40 minutes."
+      "outputTokens": 370,
+      "problem": "Error: Groq's usage limit was reached. Try again in 8 minutes."
+    },
+    {
+      "suite": "ideas",
+      "id": "pomodoro",
+      "outcome": "provider_error",
+      "fixes": 0,
+      "pages": 0,
+      "seconds": 3,
+      "requests": 3,
+      "inputTokens": 382,
+      "outputTokens": 389,
+      "problem": "Error: Groq's usage limit was reached. Try again in 8 minutes."
     }
   ]
 }
