@@ -1,9 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-export default function Preview({ url, routes = [], title }) {
+// reload: { version, route } - a new version reloads the iframe, optionally on another route.
+export default function Preview({ url, routes = [], title, reload, onLoaded }) {
   const [activeRoute, setActiveRoute] = useState(routes[0] || "/");
+
+  useEffect(() => {
+    if (reload?.route) setActiveRoute(reload.route);
+  }, [reload]);
 
   // Patterns such as "/post/:id" or "*" are not URLs the preview can open.
   const linkableRoutes = routes.filter((route) => !/[:*]/.test(route));
@@ -53,10 +58,11 @@ export default function Preview({ url, routes = [], title }) {
           {url ? (
             <div className="h-full overflow-hidden rounded-2xl border border-border bg-white">
               <iframe
+                key={reload?.version}
                 title="Live preview"
                 src={iframeSrc}
                 className="h-full w-full"
-                loading="lazy"
+                onLoad={onLoaded}
               />
             </div>
           ) : (

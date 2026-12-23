@@ -8,6 +8,7 @@ import { runPlanningStep } from "../../../lib/planningStep.js";
 import { streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
 import { fireAndForget, insertPrompt } from "../../../lib/supabase.js";
+import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,6 +111,9 @@ function enqueueEvent(controller, encoder, event, data) {
 // Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
 // planOnly returns just a plan as JSON; plan is a user-approved plan to build from.
 export async function POST(req) {
+  const rejected = rejectCrossSite(req);
+  if (rejected) return rejected;
+
   let body = {};
   try {
     body = await req.json();

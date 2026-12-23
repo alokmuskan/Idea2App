@@ -6,6 +6,7 @@ import {
   sanitizeName,
 } from "../../../lib/shipping.js";
 import { insertDeployment, fireAndForget } from "../../../lib/supabase.js";
+import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ export const dynamic = "force-dynamic";
 // POST /api/push-deploy
 // Body: { files, name, repo, githubToken, teamId, target, snapshotId }
 export async function POST(req) {
+  const rejected = rejectCrossSite(req);
+  if (rejected) return rejected;
+
   let body = {};
   try {
     body = await req.json();
@@ -20,7 +24,12 @@ export async function POST(req) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const files = normalizeFilesInput(body.files);
+  let files;
+  try {
+    files = normalizeFilesInput(body.files);
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
   if (!files.length) {
     return Response.json({ error: "files is required" }, { status: 400 });
   }
@@ -34,9 +43,10 @@ export async function POST(req) {
 
   const name = sanitizeName(body.name || body.projectName);
   const repoName = sanitizeName(body.repo || body.repoName || body.projectName);
-  const teamId = body.teamId;
+  const teamId = process.env.VERCEL_TEAM_ID;
   const target = body.target;
-  const owner = body.owner || null;
+  // Choosing an owner requires your own token, not the server's.
+  const owner = body.githubToken || body.token ? body.owner || null : null;
   const isPrivate = body.private === true;
   const message = body.message || "Initial commit";
 

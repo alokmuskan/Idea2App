@@ -1,5 +1,6 @@
 // GitHub push endpoint. Creates a repo (if needed) and writes files via REST API.
 import { normalizeFilesInput, pushToGitHub, sanitizeName } from "../../../lib/shipping.js";
+import { rejectCrossSite } from "../../../lib/requestGuard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,6 +8,9 @@ export const dynamic = "force-dynamic";
 // POST /api/github
 // Body: { token, files, repo, owner, private, message }
 export async function POST(req) {
+  const rejected = rejectCrossSite(req);
+  if (rejected) return rejected;
+
   let body = {};
   try {
     body = await req.json();
@@ -19,7 +23,12 @@ export async function POST(req) {
     return Response.json({ error: "Missing GitHub OAuth token" }, { status: 400 });
   }
 
-  const files = normalizeFilesInput(body.files);
+  let files;
+  try {
+    files = normalizeFilesInput(body.files);
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
   if (!files.length) {
     return Response.json({ error: "files is required" }, { status: 400 });
   }
@@ -29,7 +38,8 @@ export async function POST(req) {
       files,
       token,
       repoName: sanitizeName(body.repo || body.repoName || body.projectName),
-      owner: body.owner || null,
+      // Choosing an owner requires your own token, not the server's.
+      owner: body.token ? body.owner || null : null,
       isPrivate: body.private === true,
       message: body.message,
     });

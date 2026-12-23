@@ -10,7 +10,7 @@ import FilesChanged from "../../components/FilesChanged.jsx";
 import Preview from "../../components/Preview.jsx";
 import ProgressBar from "../../components/ProgressBar.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
-import { BUILDER_EVENTS } from "../../lib/builderEvents.js";
+import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
 
 function readStored(key, fallback) {
@@ -53,7 +53,7 @@ export default function BuilderPage() {
   const [shellLines, setShellLines] = useState([]);
 
   const [brief, setBrief] = useState(null);
-  const [previewVersion, setPreviewVersion] = useState(0);
+  const [previewReload, setPreviewReload] = useState({ version: 0, route: null });
   const [hydrated, setHydrated] = useState(false);
   // True once this project has generated files; before that, a brief needs an approved plan.
   const [hasBuilt, setHasBuilt] = useState(false);
@@ -170,7 +170,32 @@ export default function BuilderPage() {
       if (!event.detail?.url) return;
       setPreviewUrl(event.detail.url);
       // The URL is the same after a restart, so force the iframe to reload.
-      setPreviewVersion((prev) => prev + 1);
+      setPreviewReload((prev) => ({ version: prev.version + 1, route: null }));
+    };
+
+    const handleReload = (event) => {
+      setPreviewReload((prev) => ({ version: prev.version + 1, route: event.detail?.route || null }));
+    };
+
+    const handleHealing = (event) => {
+      const { state, message } = event.detail || {};
+      if (state === "fixing") {
+        showToast(`Issue detected, fixing it automatically: ${String(message).slice(0, 200)}`, { sticky: true });
+        setProgressLabel("Fixing an issue");
+        setProgress(70);
+        return;
+      }
+      if (state === "cancelled") {
+        setToastVisible(false);
+        return;
+      }
+      showToast(
+        state === "fixed"
+          ? "Issue detected and fixed automatically."
+          : `${String(message).slice(0, 300)} Describe the problem in chat to try again.`
+      );
+      setProgressLabel(state === "fixed" ? "Ready" : "Needs attention");
+      setProgress(100);
     };
 
     const handleFilesChanged = (event) => {
@@ -183,6 +208,8 @@ export default function BuilderPage() {
     window.addEventListener(BUILDER_EVENTS.ERROR, handleError);
     window.addEventListener(BUILDER_EVENTS.PROJECT_STATE, handleProjectState);
     window.addEventListener(BUILDER_EVENTS.PREVIEW_URL, handlePreview);
+    window.addEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
+    window.addEventListener(BUILDER_EVENTS.HEALING, handleHealing);
     window.addEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
 
     return () => {
@@ -191,15 +218,17 @@ export default function BuilderPage() {
       window.removeEventListener(BUILDER_EVENTS.ERROR, handleError);
       window.removeEventListener(BUILDER_EVENTS.PROJECT_STATE, handleProjectState);
       window.removeEventListener(BUILDER_EVENTS.PREVIEW_URL, handlePreview);
+      window.removeEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
+      window.removeEventListener(BUILDER_EVENTS.HEALING, handleHealing);
       window.removeEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
     };
   }, []);
 
-  function showToast(message) {
+  function showToast(message, { sticky = false } = {}) {
     clearTimeout(toastTimerRef.current);
     setToastMessage(message);
     setToastVisible(true);
-    toastTimerRef.current = setTimeout(() => setToastVisible(false), 6000);
+    if (!sticky) toastTimerRef.current = setTimeout(() => setToastVisible(false), 6000);
   }
 
   // Draft a plan from the brief plus anything the user has added in chat.
@@ -369,7 +398,13 @@ export default function BuilderPage() {
           <ShellLog lines={shellLines} />
         </div>
         <div className="grid min-w-0 content-start gap-6">
-          <Preview key={previewVersion} url={previewUrl} routes={routes} title={brief?.coreAction || "Generated app"} />
+          <Preview
+            url={previewUrl}
+            routes={routes}
+            title={brief?.coreAction || "Generated app"}
+            reload={previewReload}
+            onLoaded={() => emitBuilderEvent(BUILDER_EVENTS.PREVIEW_LOADED)}
+          />
           <DeployBar
             onDeploy={handleDeploy}
             vercelUrl={deployState.vercelUrl}
