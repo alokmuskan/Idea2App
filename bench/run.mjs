@@ -1,18 +1,12 @@
 // Measures how often the builder produces a working app. See bench/README.md.
-import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright-core";
 import { bugs, plantBug } from "./bugs.mjs";
+import { launchBrowser, openBuilder, ROOT, startServer, until, wait } from "./builder.mjs";
 import { ideas } from "./ideas.mjs";
 import { buildReport, classify, isCounted } from "./report.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEXT = join(ROOT, "node_modules/next/dist/bin/next");
-const PORT = 3400;
-const ORIGIN = `http://localhost:${PORT}`;
 const PREVIEW = 'iframe[title="Live preview"]';
 const MINUTE = 60000;
 const MAX_PASSES = 4;
@@ -35,18 +29,7 @@ if (!(Number(options.limit) > 0)) throw new Error("--limit must be a positive nu
 const OUT = join(ROOT, "bench/results", options.name);
 const RESULTS = join(OUT, "results.json");
 const USAGE = join(OUT, "usage.jsonl");
-
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-
-async function until(check, timeoutMs, what) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const value = await check();
-    if (value) return value;
-    await wait(250);
-  }
-  throw new Error(`Timed out waiting for ${what}`);
-}
+const provider = options.provider ? { "builder:provider": options.provider } : {};
 
 function readFixture() {
   const base = join(ROOT, "bench/fixture");
@@ -66,81 +49,7 @@ function readUsageLog() {
   return readFileSync(USAGE, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-async function startServer() {
-  if (await fetch(ORIGIN).catch(() => null)) throw new Error(`Port ${PORT} is already in use`);
-  if (!options["skip-build"]) {
-    console.log("Building the app...");
-    const build = spawnSync(process.execPath, [NEXT, "build"], { cwd: ROOT, encoding: "utf8" });
-    if (build.status !== 0) throw new Error(`Build failed:\n${build.stdout}\n${build.stderr}`);
-  }
-  const server = spawn(process.execPath, [NEXT, "start", "-H", "127.0.0.1", "-p", String(PORT)], {
-    cwd: ROOT,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      AI_USAGE_LOG: USAGE,
-      ALLOW_NO_LOGIN: "1",
-      // Empty values override .env.local: test apps must not reach the real database or accounts.
-      SUPABASE_URL: "",
-      SUPABASE_KEY: "",
-      GITHUB_CLIENT_ID: "",
-      GITHUB_CLIENT_SECRET: "",
-      SESSION_SECRET: "",
-      GITHUB_TOKEN: "",
-      VERCEL_TOKEN: "",
-      APP_ORIGIN: "",
-    },
-  });
-  try {
-    await until(() => fetch(ORIGIN).then((res) => res.ok, () => false), MINUTE, "the server");
-  } catch (error) {
-    server.kill();
-    throw error;
-  }
-  return server;
-}
-
-async function launchBrowser() {
-  for (const channel of ["chrome", "msedge"]) {
-    try {
-      return await chromium.launch({ channel, headless: !options.headed });
-    } catch (error) {
-      if (!/not found|doesn't exist/i.test(error.message)) throw error;
-    }
-  }
-  throw new Error("Install Chrome or Edge to run the benchmark");
-}
-
-// Runs in the builder page before its own code: fill in the saved project and record events.
-function prepareBuilder(storage) {
-  if (window.top !== window) return;
-  for (const [key, value] of Object.entries(storage)) {
-    if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
-  }
-  window.bench = { healing: [], installFixes: 0, loads: 0 };
-  window.addEventListener("builder:healing", (event) => window.bench.healing.push(event.detail.state));
-  window.addEventListener("builder:error", (event) => {
-    if (event.detail?.fixed) window.bench.installFixes += 1;
-  });
-  window.addEventListener("builder:preview-loaded", () => (window.bench.loads += 1));
-}
-
-async function openBuilder(browser, storage) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  const errors = [];
-  page.on("pageerror", (error) => {
-    // Only errors from the generated app count, not from the builder around it.
-    if (!/webcontainer-api\.io/.test(error.stack || "")) return;
-    if (/ResizeObserver loop/.test(error.message)) return;
-    errors.push(error.message);
-  });
-  if (options.provider) storage["builder:provider"] = options.provider;
-  await page.addInitScript(prepareBuilder, storage);
-  await page.goto(`${ORIGIN}/builder`);
-  return { context, page, errors, bench: () => page.evaluate(() => window.bench) };
-}
-
+const isLayoutDone = (bench) => ["clean", "fixed", "found", "cancelled"].includes(bench.layout?.state);
 const isHealing = (bench) => bench.healing.at(-1) === "fixing";
 const countFixes = (bench) => bench.healing.filter((state) => state === "fixing").length + bench.installFixes;
 
@@ -223,7 +132,7 @@ async function checkApp(app, expected = {}) {
 
 async function buildIdea(browser, idea) {
   const { id, ...brief } = idea;
-  const app = await openBuilder(browser, { "builder:brief": JSON.stringify(brief) });
+  const app = await openBuilder(browser, { ...provider, "builder:brief": JSON.stringify(brief) });
   const { page } = app;
   const confirm = page.getByRole("button", { name: "Confirm and build" });
   await until(
@@ -251,6 +160,7 @@ async function buildIdea(browser, idea) {
 async function openBrokenApp(browser, bug) {
   const files = plantBug(readFixture(), bug);
   return openBuilder(browser, {
+    ...provider,
     "builder:files": JSON.stringify(files),
     "builder:projectState": JSON.stringify({ name: "shelfie", routes: ["/", "/add", "/stats"] }),
   });
@@ -265,7 +175,10 @@ async function runCase(browser, suite, item) {
   try {
     app = await (suite === "ideas" ? buildIdea(browser, item) : openBrokenApp(browser, item));
     await until(async () => (await app.bench()).loads > 0, 3 * MINUTE, "the preview to start");
+    // After a build, the layout check may still change the app.
+    if (suite === "ideas") await until(async () => isLayoutDone(await app.bench()), 10 * MINUTE, "the layout check");
     check = await checkApp(app, item);
+    check.layout = (await app.bench()).layout;
   } catch (error) {
     failure = error.message;
     if (app) check.fixes = await app.bench().then(countFixes, () => 0);
@@ -293,6 +206,7 @@ async function runCase(browser, suite, item) {
     }),
     fixes: check.fixes,
     pages: check.pages.length,
+    layout: check.layout?.state,
     seconds: Math.round((Date.now() - startedAt) / 1000),
     requests: requests.length,
     inputTokens: sum("input"),
@@ -318,18 +232,19 @@ async function main() {
     .filter(({ suite, item }) => !saved.results.some((r) => r.suite === suite && r.id === item.id && isCounted(r)))
     .slice(0, Number(options.limit));
 
-  const server = await startServer();
+  const server = await startServer({ skipBuild: options["skip-build"], env: { AI_USAGE_LOG: USAGE } });
+  const browserOptions = { headed: options.headed };
   let browser;
   let providerErrors = 0;
   try {
     for (const { suite, item } of queue) {
-      if (!browser?.isConnected()) browser = await launchBrowser();
+      if (!browser?.isConnected()) browser = await launchBrowser(browserOptions);
       let result = await runCase(browser, suite, item);
       // A crashed tab is usually this computer running out of memory. A second crash counts.
       if (/crashed|has been closed/.test(result.problem)) {
         console.log(`${suite} ${item.id}: the browser crashed, trying once more`);
         await browser.close().catch(() => {});
-        browser = await launchBrowser();
+        browser = await launchBrowser(browserOptions);
         result = await runCase(browser, suite, item);
       }
       saved.results = saved.results.filter((r) => r.suite !== suite || r.id !== item.id).concat(result);

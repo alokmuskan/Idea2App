@@ -67,6 +67,8 @@ export default function BuilderPage() {
   const [hasBuilt, setHasBuilt] = useState(false);
   // "" until the first save, and always when Supabase is not set up.
   const [saveLabel, setSaveLabel] = useState("");
+  // Result of the layout check after a build, or "".
+  const [layoutLabel, setLayoutLabel] = useState("");
   // Picking an element in the preview, and the element the next message is about.
   const [selecting, setSelecting] = useState(false);
   const [target, setTarget] = useState(null);
@@ -235,6 +237,22 @@ export default function BuilderPage() {
       setProgress(100);
     };
 
+    const handleLayout = (event) => {
+      const { state, count } = event.detail || {};
+      const problems = `${count} layout ${count === 1 ? "problem" : "problems"}`;
+      if (state === "checking") setLayoutLabel("Checking layout");
+      if (state === "fixing") {
+        setLayoutLabel("Fixing layout");
+        showToast(`Found ${problems}, fixing automatically.`);
+      }
+      if (state === "clean" || state === "cancelled") setLayoutLabel("");
+      if (state === "fixed") {
+        setLayoutLabel("Layout OK");
+        showToast("Layout problems fixed automatically.");
+      }
+      if (state === "found") setLayoutLabel(problems);
+    };
+
     const handleFilesChanged = (event) => {
       const count = Number(event.detail?.count || 0);
       setFilesChanged(count);
@@ -247,6 +265,7 @@ export default function BuilderPage() {
     window.addEventListener(BUILDER_EVENTS.PREVIEW_URL, handlePreview);
     window.addEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
     window.addEventListener(BUILDER_EVENTS.HEALING, handleHealing);
+    window.addEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
     window.addEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
 
     return () => {
@@ -257,6 +276,7 @@ export default function BuilderPage() {
       window.removeEventListener(BUILDER_EVENTS.PREVIEW_URL, handlePreview);
       window.removeEventListener(BUILDER_EVENTS.PREVIEW_RELOAD, handleReload);
       window.removeEventListener(BUILDER_EVENTS.HEALING, handleHealing);
+      window.removeEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
       window.removeEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
     };
   }, []);
@@ -453,6 +473,7 @@ export default function BuilderPage() {
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
+          {layoutLabel ? <span className="chip text-muted">{layoutLabel}</span> : null}
           <ProviderPicker disabled={isLoading} />
           <AccountMenu next="/builder" disabled={isLoading} />
           <FilesChanged count={filesChanged} />

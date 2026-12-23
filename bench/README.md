@@ -18,6 +18,9 @@ Results go to `results/<name>/`. Running the command again continues where it st
 spread over several days. Use `--name` to start a separate run, for example to compare two models.
 Other options: `--only id,id`, `--provider groq`, `--headed`, `--skip-build`.
 
+`node bench/layout.mjs --name <name>` measures the layout of the apps a run saved, at phone and desktop
+width. It uses no AI quota.
+
 The report shows a 95% range next to each rate, because 30 runs give only a rough estimate. Runs the AI
 provider refused for a passing reason, such as a rate limit, are not counted and are tried again next
 time. Requests too large for your plan (error 413) do count as failures.

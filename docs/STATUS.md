@@ -5,16 +5,21 @@ the [README](../README.md).
 
 ## Pick up here
 
-1. **Finish the benchmark.** It continues where it stopped, and needs about 2 days of free Groq quota:
+1. **Finish the "before" benchmark.** 17 of 30 ideas are done, and 16 of them work. It must run with the
+   code from before the layout check, so the two runs can be compared:
 
    ```
+   git switch feature/click-to-edit
+   npm install
    npm run bench -- --name baseline
+   git switch feature/visual-check
    ```
 
-   Read `bench/results/baseline/report.md`. Do this before step 2, so there is a clean "before" number.
-2. **Build the visual self-check** (design below).
-3. **Run the benchmark again** with `--name visual-check` and compare the two reports.
-4. **Merge.** `feature/click-to-edit` contains everything. It has not been pushed.
+   Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
+   when started again.
+2. **Decide on the AI screenshot check** (see "Left to do").
+3. **Run the "after" benchmark** on `feature/visual-check` with `--name visual-check`, and compare.
+4. **Merge.** `feature/visual-check` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -23,7 +28,8 @@ the [README](../README.md).
 | `main` | The original version | Yes |
 | `fix/core-pipeline` | Everything up to the Next.js 16 upgrade | Yes |
 | `feature/benchmark` | The above, plus the benchmark and repair fixes | No |
-| `feature/click-to-edit` | **All work so far** | No |
+| `feature/click-to-edit` | The above, plus click to edit and blank page detection | No |
+| `feature/visual-check` | **All work so far** | No |
 | `upgrade/next-16` | Same as `fix/core-pipeline`; can be deleted | No |
 
 ## Done
@@ -37,6 +43,7 @@ the [README](../README.md).
 | Small repairs: missing packages and script tags, no AI needed | Saved real apps |
 | Fitting requests into small provider limits | Real Groq |
 | Click to edit | Real Groq, React 18 and 19 |
+| Layout check at phone and desktop width, with one automatic fix | Real Groq |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
 | OpenAI, Claude and Gemini | Simulated only |
 | Saved projects (Supabase) | A local stand-in only |
@@ -44,17 +51,21 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 68 tests without keys or internet.
+`npm test` runs 75 tests without keys or internet.
 
 ## Left to do
 
-**Next feature: visual self-check**
-- *Measured check, free, after every build:* open each page at phone and desktop width, look for overlaps,
-  sideways scrolling and cut-off text, and allow one automatic fix. The script in `lib/previewBridge.js`
-  already runs inside the preview and can do the measuring. New file: `lib/layoutCheck.js`.
-- *AI check, on a button:* send screenshots to a model that reads images. `lib/providers.js` only sends
-  text today. Groq's documented option is `qwen/qwen3.8-27b`, a preview model. The builder cannot
-  screenshot the preview from outside, so the page has to draw itself; some images or fonts may be missing.
+**AI screenshot check, on a button (optional)**
+- The measured layout check is done. It found no problems in the 16 benchmark apps measured so far, so
+  the small-screen rule in the build prompt seems to work, and the check is mainly a safety net.
+- An AI check could judge what cannot be measured, such as poor contrast, weak spacing or a dull design.
+  `lib/providers.js` only sends text today. Groq's documented option is `qwen/qwen3.8-27b`, a preview
+  model. The builder cannot screenshot the preview from outside, so the page has to draw itself; some
+  images or fonts may be missing.
+
+**Found by the benchmark, not fixed yet**
+- `quiz-maker` failed because the answer was cut off at the output limit. The app could continue the
+  answer, or retry with a request for a smaller app.
 
 **Later features**
 - *Version history:* save a version after each change, compare and restore. The `snapshots` table exists,

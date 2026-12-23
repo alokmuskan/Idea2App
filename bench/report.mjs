@@ -57,6 +57,10 @@ export function buildReport({ startedAt, models, results }) {
       `Median per run: ${Math.round(median(counted.map((r) => r.seconds)))} seconds, ` +
         `${Math.round(median(counted.map((r) => r.inputTokens + r.outputTokens))).toLocaleString("en-US")} tokens.`
     );
+    const layout = (state) => counted.filter((result) => result.layout === state).length;
+    if (counted.some((result) => result.layout)) {
+      lines.push("", `Layout check: ${layout("clean")} clean, ${layout("fixed")} fixed automatically, ${layout("found")} with problems left.`);
+    }
     if (counted.length < all.length) lines.push("", `Not counted: ${all.length - counted.length}.`);
 
     lines.push("", "| Run | Outcome | Fixes | Seconds | Tokens | Problem |", "|---|---|---|---|---|---|");

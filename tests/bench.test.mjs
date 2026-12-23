@@ -50,6 +50,12 @@ test("the report counts failures and leaves out refused runs", () => {
   assert.match(report, /Worked first time \| 1 of 3 \(33%\)/);
   assert.match(report, /after self-healing \| 2 of 3 \(67%\)/);
   assert.match(report, /Not counted: 1/);
+  assert.doesNotMatch(report, /Layout check/);
+  const checked = { ...run("e", "first_try"), layout: "fixed" };
+  assert.match(
+    buildReport({ startedAt: "2026-12-23T00:00:00Z", models: [], results: [checked] }),
+    /0 clean, 1 fixed automatically, 0 with problems left/
+  );
   const [low, high] = confidenceRange(27, 30);
   assert.ok(low > 0.74 && low < 0.75 && high > 0.96 && high < 0.97);
   assert.equal(median([3, 1, 2, 10]), 2.5);

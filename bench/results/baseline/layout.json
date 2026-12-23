@@ -1,0 +1,66 @@
+[
+  {
+    "id": "blog",
+    "problems": []
+  },
+  {
+    "id": "booking",
+    "problems": []
+  },
+  {
+    "id": "event-page",
+    "problems": []
+  },
+  {
+    "id": "expense-tracker",
+    "problems": []
+  },
+  {
+    "id": "flashcards",
+    "problems": []
+  },
+  {
+    "id": "habit-tracker",
+    "problems": []
+  },
+  {
+    "id": "invoices",
+    "problems": []
+  },
+  {
+    "id": "job-board",
+    "problems": []
+  },
+  {
+    "id": "kanban",
+    "problems": []
+  },
+  {
+    "id": "link-in-bio",
+    "problems": []
+  },
+  {
+    "id": "movie-watchlist",
+    "problems": []
+  },
+  {
+    "id": "recipe-box",
+    "problems": []
+  },
+  {
+    "id": "saas-dashboard",
+    "problems": []
+  },
+  {
+    "id": "storefront",
+    "problems": []
+  },
+  {
+    "id": "travel-planner",
+    "problems": []
+  },
+  {
+    "id": "workout-log",
+    "problems": []
+  }
+]
