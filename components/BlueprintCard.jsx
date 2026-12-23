@@ -13,7 +13,15 @@ function extractSteps(planText) {
   return lines.map((line) => line.replace(/^\d+\.?\s*/, ""));
 }
 
-export default function BlueprintCard({ plan, onConfirm, onRegenerate, autoCollapse }) {
+// needsApproval: the plan is waiting for the user, so show the action buttons.
+export default function BlueprintCard({
+  plan,
+  onConfirm,
+  onRegenerate,
+  autoCollapse,
+  needsApproval,
+  isLoading,
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const steps = useMemo(() => extractSteps(plan), [plan]);
 
@@ -21,7 +29,7 @@ export default function BlueprintCard({ plan, onConfirm, onRegenerate, autoColla
     if (autoCollapse) setCollapsed(true);
   }, [autoCollapse]);
 
-  if (!plan) return null;
+  if (!plan && !needsApproval) return null;
 
   return (
     <div className="panel overflow-hidden">
@@ -41,6 +49,11 @@ export default function BlueprintCard({ plan, onConfirm, onRegenerate, autoColla
 
       {!collapsed ? (
         <div className="px-5 py-4">
+          {steps.length === 0 ? (
+            <p className="text-sm text-muted">
+              {isLoading ? "Drafting a plan from your brief..." : "No plan yet. Generate one to continue."}
+            </p>
+          ) : null}
           <ol className="grid gap-3 text-sm">
             {steps.map((step, index) => (
               <li key={`${step}-${index}`} className="flex gap-3">
@@ -54,22 +67,26 @@ export default function BlueprintCard({ plan, onConfirm, onRegenerate, autoColla
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-3 border-t border-border/70 px-5 py-4">
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="rounded-full bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white"
-        >
-          Confirm and build
-        </button>
-        <button
-          type="button"
-          onClick={onRegenerate}
-          className="rounded-full border border-border bg-white/70 px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ink"
-        >
-          Regenerate plan
-        </button>
-      </div>
+      {needsApproval ? (
+        <div className="flex flex-wrap gap-3 border-t border-border/70 px-5 py-4">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isLoading || !plan}
+            className="rounded-full bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Confirm and build
+          </button>
+          <button
+            type="button"
+            onClick={onRegenerate}
+            disabled={isLoading}
+            className="rounded-full border border-border bg-white/70 px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {plan ? "Regenerate plan" : "Generate plan"}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

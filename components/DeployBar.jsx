@@ -1,6 +1,6 @@
 "use client";
 
-export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading }) {
+export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading, disabled }) {
   return (
     <div className="panel flex flex-wrap items-center justify-between gap-4 px-5 py-4">
       <div>
@@ -11,7 +11,7 @@ export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading })
         <button
           type="button"
           onClick={onDeploy}
-          disabled={isLoading}
+          disabled={isLoading || disabled}
           className="rounded-full bg-accent px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:opacity-60"
         >
           {isLoading ? "Deploying..." : "Push & Deploy"}

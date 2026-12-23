@@ -5,6 +5,9 @@ import { useMemo, useState } from "react";
 export default function Preview({ url, routes = [], title }) {
   const [activeRoute, setActiveRoute] = useState(routes[0] || "/");
 
+  // Patterns such as "/post/:id" or "*" are not URLs the preview can open.
+  const linkableRoutes = routes.filter((route) => !/[:*]/.test(route));
+
   const iframeSrc = useMemo(() => {
     if (!url) return "";
     if (!activeRoute.startsWith("/")) return `${url}/${activeRoute}`;
@@ -12,7 +15,7 @@ export default function Preview({ url, routes = [], title }) {
   }, [url, activeRoute]);
 
   return (
-    <div className="panel flex h-full flex-col">
+    <div className="panel flex h-[75vh] min-h-[480px] flex-col">
       <div className="flex items-center justify-between border-b border-border/70 px-5 py-4">
         <div>
           <p className="pill">Live Preview</p>
@@ -21,14 +24,14 @@ export default function Preview({ url, routes = [], title }) {
         <span className="chip text-muted">{url ? "Running" : "Idle"}</span>
       </div>
 
-      <div className="flex flex-1 flex-col lg:flex-row">
-        <aside className="border-b border-border/70 bg-white/70 p-4 lg:w-60 lg:border-b-0 lg:border-r">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside className="border-b border-border/70 bg-white/70 p-4 lg:w-36 lg:border-b-0 lg:border-r">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">Routes</p>
           <div className="mt-4 flex flex-wrap gap-2 lg:flex-col">
-            {routes.length === 0 ? (
+            {linkableRoutes.length === 0 ? (
               <div className="text-sm text-muted">No routes yet</div>
             ) : (
-              routes.map((route) => (
+              linkableRoutes.map((route) => (
                 <button
                   key={route}
                   type="button"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
 import Chat from "../../components/Chat.jsx";
 import DeployBar from "../../components/DeployBar.jsx";
@@ -27,6 +27,16 @@ function buildPlan(tasks = []) {
   return `<plan>\n${tasks.map((task, index) => `  ${index + 1}. ${task}`).join("\n")}\n</plan>`;
 }
 
+function briefToPrompt(brief) {
+  return [
+    "Build a web app from this product brief.",
+    `Problem: ${brief.problem}`,
+    `Audience: ${brief.audience}`,
+    `Core action: ${brief.coreAction}`,
+    `Inspiration: ${brief.inspiration}`,
+  ].join("\n");
+}
+
 export default function BuilderPage() {
   const [messages, setMessages] = useState([]);
   const [plan, setPlan] = useState("");
@@ -43,6 +53,12 @@ export default function BuilderPage() {
   const [shellLines, setShellLines] = useState([]);
 
   const [brief, setBrief] = useState(null);
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const [hydrated, setHydrated] = useState(false);
+  // True once this project has generated files; before that, a brief needs an approved plan.
+  const [hasBuilt, setHasBuilt] = useState(false);
+  const isLoadingRef = useRef(false);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     setMessages(readStored("builder:messages", []));
@@ -51,20 +67,50 @@ export default function BuilderPage() {
       setRoutes(storedState.routes);
     }
     setBrief(readStored("builder:brief", null));
+    setPlan(readStored("builder:plan", ""));
+    setHasBuilt(readStored("builder:files", []).length > 0);
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
+    // Wait for the saved history to load, or this would overwrite it with [].
+    if (!hydrated) return;
     localStorage.setItem("builder:messages", JSON.stringify(messages));
-  }, [messages]);
+  }, [messages, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem("builder:plan", JSON.stringify(plan));
+  }, [plan, hydrated]);
+
+  // Arriving from the landing page with a new brief: draft the plan right away.
+  useEffect(() => {
+    if (hydrated && brief && !hasBuilt && !plan) requestPlan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const runtime = await getBuilderRuntime();
+        const restoring = readStored("builder:files", []).length > 0;
+        if (restoring) {
+          setProgressLabel("Restoring your project");
+          setProgress(50);
+        }
         await runtime.init();
-      } catch {
         if (!alive) return;
+        const snapshot = runtime.getSnapshot();
+        if (snapshot.files.length) setFiles(snapshot.files.map((file) => ({ ...file, status: "done" })));
+        if (snapshot.previewUrl) setPreviewUrl(snapshot.previewUrl);
+        if (restoring && !isLoadingRef.current) {
+          setProgressLabel("Ready");
+          setProgress(100);
+        }
+      } catch (error) {
+        if (!alive) return;
+        showToast(`Could not start the runtime: ${error instanceof Error ? error.message : "unknown error"}`);
       }
     })();
     return () => {
@@ -95,7 +141,8 @@ export default function BuilderPage() {
         const next = [...prev, ...lines];
         return next.length > 200 ? next.slice(-200) : next;
       });
-      console.log("[shell]", line);
+      // Hot-reload output after a build must not move the progress bar back.
+      if (!isLoadingRef.current) return;
       if (line.toLowerCase().includes("install")) {
         setProgressLabel("Installing dependencies");
         setProgress(55);
@@ -107,14 +154,10 @@ export default function BuilderPage() {
 
     const handleError = (event) => {
       if (event?.detail?.fixed) {
-        setToastMessage("Issue detected and fixed automatically.");
-      } else if (event?.detail?.error) {
-        setToastMessage(`Issue detected: ${event.detail.error}`);
+        showToast("Issue detected and fixed automatically.");
       } else {
-        setToastMessage("Issue detected and fixed automatically.");
+        showToast(`Issue detected: ${event?.detail?.error || "unknown error"}`);
       }
-      setToastVisible(true);
-      setTimeout(() => setToastVisible(false), 4000);
     };
 
     const handleProjectState = (event) => {
@@ -124,7 +167,10 @@ export default function BuilderPage() {
     };
 
     const handlePreview = (event) => {
-      if (event.detail?.url) setPreviewUrl(event.detail.url);
+      if (!event.detail?.url) return;
+      setPreviewUrl(event.detail.url);
+      // The URL is the same after a restart, so force the iframe to reload.
+      setPreviewVersion((prev) => prev + 1);
     };
 
     const handleFilesChanged = (event) => {
@@ -149,10 +195,58 @@ export default function BuilderPage() {
     };
   }, []);
 
-  async function handleSend(text) {
+  function showToast(message) {
+    clearTimeout(toastTimerRef.current);
+    setToastMessage(message);
+    setToastVisible(true);
+    toastTimerRef.current = setTimeout(() => setToastVisible(false), 6000);
+  }
+
+  // Draft a plan from the brief plus anything the user has added in chat.
+  async function requestPlan({ history = messages, previousPlan = "" } = {}) {
+    if (isLoadingRef.current) return;
+    isLoadingRef.current = true;
     setIsLoading(true);
     setProgressLabel("Planning");
     setProgress(20);
+
+    const notes = history.filter((m) => m.role === "user").map((m) => m.content);
+    const content = [briefToPrompt(brief), ...notes].join("\n\n");
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planOnly: true, previousPlan, messages: [{ role: "user", content }] }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Planning failed: ${res.status}`);
+      setPlan(data.plan);
+      setProgressLabel("Waiting for your approval");
+    } catch (error) {
+      showToast(`Planning failed: ${error instanceof Error ? error.message : "request failed"}`);
+      setProgressLabel("Planning failed");
+      setProgress(0);
+    } finally {
+      isLoadingRef.current = false;
+      setIsLoading(false);
+    }
+  }
+
+  function handleChatSend(text) {
+    if (!needsApproval) return handleSend(text);
+    // Nothing is built yet, so treat the message as feedback on the plan.
+    const history = [...messages, { role: "user", content: text }];
+    setMessages(history);
+    return requestPlan({ history });
+  }
+
+  async function handleSend(text, approvedPlan = "") {
+    if (isLoadingRef.current) return;
+    isLoadingRef.current = true;
+    setIsLoading(true);
+    setProgressLabel(approvedPlan ? "Generating files" : "Planning");
+    setProgress(approvedPlan ? 35 : 20);
 
     const nextMessages = [...messages, { role: "user", content: text }];
     setMessages(nextMessages);
@@ -162,13 +256,16 @@ export default function BuilderPage() {
       await runtime.init();
       const result = await runtime.runTurn(
         {
-          messages: nextMessages,
+          messages: brief
+            ? [{ role: "user", content: briefToPrompt(brief) }, ...nextMessages]
+            : nextMessages,
+          ...(approvedPlan ? { intent: "create", plan: approvedPlan } : {}),
           stream: true,
-          projectState: readStored("builder:projectState", {}),
         },
         {
           onPlan: (tasks) => {
-            setPlan(buildPlan(tasks));
+            // Keep showing the plan the user approved, not the generator's restatement.
+            if (!approvedPlan) setPlan(buildPlan(tasks));
             setProgressLabel("Generating files");
             setProgress(35);
           },
@@ -188,10 +285,12 @@ export default function BuilderPage() {
       );
 
       setFilesChanged(result.filesWritten || 0);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: `Build complete. ${result.filesWritten || 0} files written.` },
-      ]);
+      if (result.filesWritten) setHasBuilt(true);
+      const reply =
+        result.intent === "explain"
+          ? result.explanation || "No explanation was returned."
+          : `Build complete. ${result.filesWritten} files written.`;
+      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
       setProgressLabel("Complete");
       setProgress(100);
     } catch (error) {
@@ -202,6 +301,7 @@ export default function BuilderPage() {
       setProgressLabel("Error");
       setProgress(0);
     } finally {
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
   }
@@ -225,15 +325,20 @@ export default function BuilderPage() {
         }),
       });
       const data = await res.json();
+      const problems = [data.error, data.vercel?.error, data.github?.error].filter(Boolean);
+      if (problems.length) showToast(`Shipping issue: ${problems.join(" | ").slice(0, 300)}`);
       setDeployState({
         vercelUrl: data.vercel?.url || null,
         githubUrl: data.github?.repoUrl || null,
         isLoading: false,
       });
-    } catch {
+    } catch (error) {
+      showToast(`Shipping failed: ${error instanceof Error ? error.message : "request failed"}`);
       setDeployState((prev) => ({ ...prev, isLoading: false }));
     }
   }
+
+  const needsApproval = Boolean(brief) && !hasBuilt;
 
   return (
     <main className="min-h-screen px-6 py-8">
@@ -249,25 +354,28 @@ export default function BuilderPage() {
       </header>
 
       <section className="mx-auto mt-6 grid max-w-7xl gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <div className="grid gap-6">
+        <div className="grid min-w-0 content-start gap-6">
           <BlueprintCard
             plan={plan}
-            onConfirm={() => setProgressLabel("Generating files")}
-            onRegenerate={() => handleSend("Regenerate the plan for the same brief.")}
+            onConfirm={() => handleSend("Plan approved. Build it.", plan)}
+            onRegenerate={() => requestPlan({ previousPlan: plan })}
+            needsApproval={needsApproval}
+            isLoading={isLoading}
             autoCollapse={files.length > 0}
           />
-          <Chat messages={messages} onSend={handleSend} isLoading={isLoading} />
+          <Chat messages={messages} onSend={handleChatSend} isLoading={isLoading} />
           <ProgressBar label={progressLabel} progress={progress} />
           <FileLog files={files} onCopy={handleCopy} />
           <ShellLog lines={shellLines} />
         </div>
-        <div className="grid gap-6">
-          <Preview url={previewUrl} routes={routes} title={brief?.coreAction || "Generated app"} />
+        <div className="grid min-w-0 content-start gap-6">
+          <Preview key={previewVersion} url={previewUrl} routes={routes} title={brief?.coreAction || "Generated app"} />
           <DeployBar
             onDeploy={handleDeploy}
             vercelUrl={deployState.vercelUrl}
             githubUrl={deployState.githubUrl}
             isLoading={deployState.isLoading}
+            disabled={files.length === 0}
           />
         </div>
       </section>

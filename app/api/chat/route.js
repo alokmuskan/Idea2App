@@ -28,10 +28,36 @@ function getIntentDirective(intent) {
 }
 
 // Combine the locked system prompt, mode directive, and project state JSON.
-function buildSystemContext(systemPrompt, projectState, intent) {
+function buildSystemContext({ systemPrompt, projectState, intent, plan, files }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
-  return `${systemPrompt}\n\n${intentLine}\n\nPROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`;
+  const sections = [systemPrompt, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`];
+  if (plan) sections.push(`APPROVED PLAN (implement this):\n${plan}`);
+  const fileContext = intent === "create" ? "" : buildFileContext(files);
+  if (fileContext) sections.push(fileContext);
+  return sections.join("\n\n");
+}
+
+// Current file contents, so refine/debug/explain work from real code instead of guessing.
+const MAX_FILE_CONTEXT_CHARS = 120000;
+
+function buildFileContext(files) {
+  if (!Array.isArray(files)) return "";
+  const included = [];
+  const omitted = [];
+  let used = 0;
+  for (const file of files) {
+    if (typeof file?.path !== "string" || typeof file.content !== "string") continue;
+    if (used + file.content.length > MAX_FILE_CONTEXT_CHARS) {
+      omitted.push(file.path);
+      continue;
+    }
+    used += file.content.length;
+    included.push(`--- ${file.path} ---\n${file.content}`);
+  }
+  if (!included.length) return "";
+  const note = omitted.length ? `\n\nToo large to include: ${omitted.join(", ")}` : "";
+  return `CURRENT PROJECT FILES:\n${included.join("\n\n")}${note}`;
 }
 
 // Ensure only user/assistant messages are sent to providers.
@@ -81,7 +107,8 @@ function enqueueEvent(controller, encoder, event, data) {
 }
 
 // POST /api/chat
-// Body: { messages, provider, model, projectState, stream, ... }
+// Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
+// planOnly returns just a plan as JSON; plan is a user-approved plan to build from.
 export async function POST(req) {
   let body = {};
   try {
@@ -110,12 +137,27 @@ export async function POST(req) {
     fireAndForget(() => insertPrompt({ projectId, role: "user", message: lastUser }));
   }
 
-  const intent = body.intent || (await classifyIntent({ messages, projectState, provider }));
-  const system = buildSystemContext(systemPrompt, projectState, intent);
+  if (body.planOnly) {
+    try {
+      const plan = await runPlanningStep({
+        messages,
+        projectState,
+        provider,
+        previousPlan: typeof body.previousPlan === "string" ? body.previousPlan : "",
+      });
+      if (!plan) throw new Error("The model returned an empty plan");
+      return Response.json({ plan });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "planning_error";
+      return Response.json({ error: message }, { status: 502 });
+    }
+  }
 
-  let plan = "";
+  const intent = body.intent || (await classifyIntent({ messages, projectState, provider }));
+
+  let plan = typeof body.plan === "string" ? body.plan : "";
   // Planning step is only useful for create/refine flows.
-  if (intent === "create" || intent === "refine") {
+  if (!plan && (intent === "create" || intent === "refine")) {
     try {
       plan = await runPlanningStep({
         messages,
@@ -127,17 +169,24 @@ export async function POST(req) {
     }
   }
 
+  const system = buildSystemContext({ systemPrompt, projectState, intent, plan, files: body.files });
+
   // Non-streaming fallback returns JSON for easier debugging.
   if (!stream) {
-    const content = await runNonStreaming({
-      provider,
-      model,
-      messages,
-      system,
-      temperature,
-      maxTokens,
-    });
-    return Response.json({ intent, plan, content });
+    try {
+      const content = await runNonStreaming({
+        provider,
+        model,
+        messages,
+        system,
+        temperature,
+        maxTokens,
+      });
+      return Response.json({ intent, plan, content });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "completion_error";
+      return Response.json({ error: message }, { status: 502 });
+    }
   }
 
   const encoder = new TextEncoder();
@@ -159,12 +208,12 @@ export async function POST(req) {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "stream_error";
-        enqueueEvent(controller, encoder, "error", JSON.stringify({ message }));
+        enqueueEvent(controller, encoder, "error", JSON.stringify({ message, code: error?.code }));
       } finally {
         controller.close();
       }
     },
   });
 
-  return new Response(responseStream, { headers: sseHeaders() });
+  return new Response(responseStream, { headers: { ...sseHeaders(), "X-Intent": intent } });
 }

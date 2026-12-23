@@ -4,22 +4,24 @@ import { useEffect, useRef, useState } from "react";
 
 export default function Chat({ messages, onSend, isLoading }) {
   const [input, setInput] = useState("");
-  const bottomRef = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the message list; scrollIntoView would move the whole page.
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
   function handleSubmit(event) {
     event.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || typeof onSend !== "function") return;
+    if (!trimmed || isLoading || typeof onSend !== "function") return;
     onSend(trimmed);
     setInput("");
   }
 
   return (
-    <div className="panel flex h-full flex-col">
+    <div className="panel flex max-h-[70vh] flex-col">
       <div className="flex items-center justify-between border-b border-border/70 px-5 py-4">
         <div>
           <p className="pill">Conversation</p>
@@ -28,7 +30,7 @@ export default function Chat({ messages, onSend, isLoading }) {
         <span className="chip text-muted">Live</span>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+      <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {messages.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-white/60 p-6 text-sm text-muted">
             Ask for a product, a feature change, or a debug fix. The builder will plan first and then stream files.
@@ -49,7 +51,6 @@ export default function Chat({ messages, onSend, isLoading }) {
             <p className="mt-2 whitespace-pre-wrap leading-relaxed">{message.content}</p>
           </div>
         ))}
-        <div ref={bottomRef} />
       </div>
 
       <form onSubmit={handleSubmit} className="border-t border-border/70 px-5 py-4">

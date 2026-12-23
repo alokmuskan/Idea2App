@@ -145,11 +145,17 @@ export default function Brief({ onSubmit }) {
       createdAt: new Date().toISOString(),
     };
     localStorage.setItem("builder:brief", JSON.stringify(brief));
+    // A new brief is a new project: don't mix in the previous one's context.
+    localStorage.removeItem("builder:messages");
+    localStorage.removeItem("builder:plan");
+    localStorage.removeItem("builder:files");
+    localStorage.removeItem("builder:projectState");
     if (typeof onSubmit === "function") {
       onSubmit(brief);
       return;
     }
-    router.push("/builder");
+    // Full page load, so the old project's WebContainer is torn down too.
+    window.location.assign("/builder");
   }
 
   return (
