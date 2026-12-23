@@ -29,7 +29,7 @@ export const bugs = [
     id: "missing-package",
     file: "src/components/StatCard.jsx",
     find: "export default function StatCard",
-    replace: 'import clsx from "clsx";\n\nexport default function StatCard',
+    replace: 'import pluralize from "pluralize";\n\nexport default function StatCard',
     route: "/stats",
     expect: "Pages read",
   },

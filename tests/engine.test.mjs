@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { runChatTurn } from "../lib/chatOrchestrator.js";
 import { createEngine } from "../lib/engine.js";
 import { createErrorRecovery } from "../lib/errorRecovery.js";
+import { selectFixFiles } from "../lib/fixContext.js";
 
 const dryEngine = () => createEngine({ mode: "dry-run" });
 const contentOf = (engine, path) => engine.getFiles().find((f) => f.path === path)?.content;
@@ -104,4 +105,43 @@ test("the logo is added to new apps but not to edits", async () => {
     assert.equal(Boolean(contentOf(engine, "public/logo.svg")), expected, intent);
     assert.equal(/<title>Schedly/.test(contentOf(engine, "index.html")), expected, intent);
   }
+});
+
+test("adds well-known packages that the code imports, and only those", async () => {
+  const engine = dryEngine();
+  await engine.writeFiles([
+    { path: "package.json", content: '{"dependencies":{"clsx":"^1.0.0"}}' },
+    {
+      path: "src/App.jsx",
+      content: `import { FiPlus } from "react-icons/fi";\nimport { DndContext } from '@dnd-kit/core';\nimport clsx from "clsx";\nimport x from "made-up-package";\nimport "./index.css";\nimport y from "constructor";`,
+    },
+  ]);
+  const deps = () => JSON.parse(contentOf(engine, "package.json")).dependencies;
+  assert.ok(deps()["react-icons"] && deps()["@dnd-kit/core"]);
+  assert.equal(deps().clsx, "^1.0.0");
+  assert.equal(deps()["made-up-package"], undefined);
+  assert.equal(Object.hasOwn(deps(), "constructor"), false);
+
+  await engine.ensureDependencies();
+  await engine.writeFiles([{ path: "src/B.jsx", content: 'import { v4 } from "uuid";' }]);
+  assert.ok(deps().uuid, "also when only a source file changes");
+  assert.ok(!(await engine.ensureDependencies()).skipped);
+});
+
+test("a fix gets the broken file and its neighbours, not the whole project", () => {
+  const file = (path, content = "") => ({ path, content });
+  const files = [
+    file("package.json"),
+    file("src/main.jsx", 'import App from "./App";'),
+    file("src/App.jsx", 'import Home from "./pages/Home";\nimport About from "./pages/About.jsx";'),
+    file("src/pages/Home.jsx", 'import { books } from "../data";\nimport Card from "../components/Card";'),
+    file("src/pages/About.jsx"),
+    file("src/data/index.js"),
+    file("src/components/Card.jsx"),
+    file("src/components/HomeCard.jsx"),
+  ];
+  const { files: sent, omitted } = selectFixFiles(files, "Error\n File: src/pages/Home.jsx:3:4");
+  assert.equal(sent[0].path, "src/pages/Home.jsx");
+  assert.deepEqual(omitted, ["src/pages/About.jsx", "src/components/HomeCard.jsx"]);
+  assert.equal(selectFixFiles(files, "npm ERR! 404").files.length, files.length);
 });

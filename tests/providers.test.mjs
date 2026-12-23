@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classifyIntent, heuristicIntent } from "../lib/intentClassifier.js";
 import { runPlanningStep } from "../lib/planningStep.js";
-import { getDefaultProviderId, listProviders, streamText } from "../lib/providers.js";
+import { completeText, getDefaultProviderId, listProviders, streamText } from "../lib/providers.js";
 import { collect, json, stubFetch } from "./helpers.mjs";
 
 const messages = [{ role: "user", content: "a booking app" }];
@@ -61,4 +61,39 @@ test("sends Groq an output limit big enough for a full app", async () => {
   await collect(streamText({ provider: "groq", messages }));
   await collect(streamText({ provider: "groq", messages, maxTokens: 1024 }));
   assert.deepEqual(calls.map((call) => call.body.max_completion_tokens), [32000, 1024]);
+});
+
+const tooLarge = (requested) =>
+  json({ error: { message: `Request too large in organization org_x: Limit 8000, Requested ${requested}` } }, 413);
+
+test("a request over Groq's size limit is resent with less room for the answer", async () => {
+  process.env.GROQ_API_KEY = "x";
+  const calls = stubFetch(({ body }) =>
+    body.max_completion_tokens > 6000 ? tooLarge(17171) : new Response("data: [DONE]\n\n")
+  );
+  await collect(streamText({ provider: "groq", system: "s".repeat(10200), messages: [] }));
+  assert.deepEqual(calls.map((call) => call.body.max_completion_tokens), [32000, 5000]);
+});
+
+test("explains limits without showing the raw reply", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.GROQ_API_KEY = "x";
+  const calls = stubFetch(() => tooLarge(40000));
+  const request = { provider: "groq", system: "s".repeat(100000), messages: [] };
+  await assert.rejects(completeText(request), (error) => /too large for your Groq plan/.test(error.message) && !/org_/.test(error.message));
+  assert.equal(calls.length, 1, "nothing smaller would fit");
+  stubFetch(() => new Response("", { status: 401 }));
+  await assert.rejects(completeText(request), /Check GROQ_API_KEY/);
+});
+
+test("waits out a short rate limit once", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.GROQ_API_KEY = "x";
+  const limited = () => new Response("", { status: 429, headers: { "retry-after": "0.01" } });
+  let calls = 0;
+  stubFetch(() => (++calls === 1 ? limited() : json({ choices: [{ message: { content: "ok" } }] })));
+  assert.equal(await completeText({ provider: "groq", messages }), "ok");
+  const all = stubFetch(limited);
+  await assert.rejects(completeText({ provider: "groq", messages }), /limit was reached/);
+  assert.equal(all.length, 2);
 });

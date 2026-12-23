@@ -56,6 +56,11 @@ function buildFileContext(files) {
   let used = 0;
   for (const file of files) {
     if (typeof file?.path !== "string" || typeof file.content !== "string") continue;
+    // Documentation and images cost tokens without helping a code change.
+    if (/(^|\/)readme\.md$|\.svg$/i.test(file.path)) {
+      omitted.push(file.path);
+      continue;
+    }
     if (used + file.content.length > MAX_FILE_CONTEXT_CHARS) {
       omitted.push(file.path);
       continue;
@@ -64,7 +69,7 @@ function buildFileContext(files) {
     included.push(`--- ${file.path} ---\n${file.content}`);
   }
   if (!included.length) return "";
-  const note = omitted.length ? `\n\nToo large to include: ${omitted.join(", ")}` : "";
+  const note = omitted.length ? `\n\nNot included: ${omitted.join(", ")}` : "";
   return `CURRENT PROJECT FILES:\n${included.join("\n\n")}${note}`;
 }
 

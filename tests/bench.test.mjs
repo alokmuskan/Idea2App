@@ -66,7 +66,8 @@ test("reads token counts from every provider", () => {
   assert.equal(readUsage({ choices: [] }), null);
 });
 
-test("logs tokens and refusals, but never prompts or keys", async () => {
+test("logs tokens and refusals, but never prompts or keys", async (t) => {
+  t.mock.method(console, "error", () => {});
   const dir = mkdtempSync(join(tmpdir(), "i2a-"));
   try {
     process.env.AI_USAGE_LOG = join(dir, "usage.jsonl");
@@ -74,18 +75,18 @@ test("logs tokens and refusals, but never prompts or keys", async () => {
     process.env.GROQ_API_KEY = "secret-key";
     stubFetch(({ url }) =>
       url.host === "api.groq.com"
-        ? new Response("slow down", { status: 429, headers: { "retry-after": "7" } })
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "7200" } })
         : new Response(
             'data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n' +
               'data: {"type":"message_delta","delta":{},"usage":{"output_tokens":9}}\n\n'
           )
     );
     await collect(streamText({ provider: "anthropic", messages }));
-    await assert.rejects(completeText({ provider: "groq", messages }), /429/);
+    await assert.rejects(completeText({ provider: "groq", messages }), /limit was reached\. Try again in 2 hours/);
     const text = readFileSync(process.env.AI_USAGE_LOG, "utf8");
     const [claude, groq] = text.trim().split("\n").map((line) => JSON.parse(line));
     assert.deepEqual([claude.status, claude.input, claude.output], [200, 5, 9]);
-    assert.deepEqual([groq.status, groq.limits], [429, { "retry-after": "7" }]);
+    assert.deepEqual([groq.status, groq.limits], [429, { "retry-after": "7200" }]);
     assert.doesNotMatch(text, /private prompt|secret-key/);
   } finally {
     rmSync(dir, { recursive: true });
