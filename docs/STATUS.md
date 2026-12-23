@@ -12,14 +12,14 @@ the [README](../README.md).
    git switch feature/click-to-edit
    npm install
    npm run bench -- --name baseline
-   git switch feature/version-history
+   git switch feature/usage-limit
    ```
 
    Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
    when started again.
 2. **Decide on the AI screenshot check** (see "Left to do").
-3. **Run the "after" benchmark** on `feature/version-history` with `--name visual-check`, and compare.
-4. **Merge.** `feature/version-history` contains everything. It has not been pushed.
+3. **Run the "after" benchmark** on `feature/usage-limit` with `--name visual-check`, and compare.
+4. **Merge.** `feature/usage-limit` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -30,7 +30,8 @@ the [README](../README.md).
 | `feature/benchmark` | The above, plus the benchmark and repair fixes | No |
 | `feature/click-to-edit` | The above, plus click to edit and blank page detection | No |
 | `feature/visual-check` | The above, plus the layout check and continued answers | No |
-| `feature/version-history` | **All work so far** | No |
+| `feature/version-history` | The above, plus version history and one tab at a time | No |
+| `feature/usage-limit` | **All work so far** | No |
 | `upgrade/next-16` | Same as `fix/core-pipeline`; can be deleted | No |
 
 ## Done
@@ -44,6 +45,7 @@ the [README](../README.md).
 | Small repairs: missing packages and script tags, no AI needed | Saved real apps |
 | Fitting requests into small provider limits | Real Groq |
 | Click to edit | Real Groq, React 18 and 19 |
+| Daily AI token limit per person and for everyone | Simulated AI and login in Chrome; counts match real Groq; SQL on a real Postgres, not yet on Supabase |
 | One builder tab at a time; signing out closes the builder in every tab | Simulated AI and login, in Chrome |
 | Version history: compare and restore earlier versions | Simulated AI, in Chrome |
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
@@ -55,7 +57,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 86 tests without keys or internet.
+`npm test` runs 94 tests without keys or internet.
 
 ## Left to do
 
@@ -75,14 +77,15 @@ the [README](../README.md).
 - Automatic repairs and click-to-edit changes are not continued, because they are small.
 
 **Later features**
-- *Real backends:* generated apps get Supabase tables and login. Needs its own plan, mainly for access
-  rules and keeping keys safe.
+- *Real backends:* generated apps get a database and login. The plan is in
+  [BACKEND_PLAN.md](BACKEND_PLAN.md) and waits for approval.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.
 
 **Before sharing it online**
-- A usage limit per user, so visitors cannot use up the AI quota. Not built yet.
+- Set `AI_DAILY_TOKENS_TOTAL`, because one person can have several GitHub accounts. If Supabase is used, run
+  `supabase/schema.sql` again: the usage limit needs its new table and functions.
 - GitHub login, `ALLOWED_GITHUB_USERS`, `APP_ORIGIN`, and a start command that listens on the host's address.
 - A demo video of about 60 seconds, and screenshots and an architecture diagram in the README.
 
@@ -96,6 +99,7 @@ besides Groq that you plan to use.
   features behave correctly.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
   a project to another computer, and signing out deletes them.
+- The AI usage limit covers AI tokens only, not deploys with the server's Vercel token.
 - Generated apps are frontend only.
 
 ## What real runs taught us

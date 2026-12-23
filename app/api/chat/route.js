@@ -9,6 +9,8 @@ import { runPlanningStep } from "../../../lib/planningStep.js";
 import { getDefaultProviderId, getProviderConfig, streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
 import { authorize } from "../../../lib/auth.js";
+import { startUsage } from "../../../lib/usageLimit.js";
+import { meterUsage } from "../../../lib/usageLog.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,10 +31,10 @@ function getIntentDirective(intent) {
 }
 
 // Combine the locked system prompt, mode directive, and project state JSON.
-function buildSystemContext({ systemPrompt, projectState, intent, plan, files, brand }) {
+function buildSystemContext({ projectState, intent, plan, files, brand }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
-  const sections = [systemPrompt, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`];
+  const sections = [SYSTEM_PROMPT, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`];
   if (plan) sections.push(`APPROVED PLAN (implement this):\n${plan}`);
   if (brand && intent === "create") {
     sections.push(
@@ -112,19 +114,25 @@ function enqueueEvent(controller, encoder, event, data) {
 }
 
 // POST /api/chat
-// Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
+// Body: { messages, provider, projectState, stream, planOnly, previousPlan, plan, ... }
 // planOnly returns just { plan, brand } as JSON; plan is a user-approved plan to build from.
 // skipPlan saves a request for changes too small to need a plan.
+// The model, its settings and the system prompt are not up to the caller: anyone who can sign in
+// could otherwise use the server's keys for something else than building apps.
 export async function POST(req) {
-  const { rejected } = authorize(req);
+  const { user, rejected } = authorize(req);
   if (rejected) return rejected;
 
-  let body = {};
+  let body = null;
+  let requestChars = 0;
   try {
-    body = await req.json();
+    const text = await req.text();
+    requestChars = text.length;
+    body = JSON.parse(text);
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    // Handled below.
   }
+  if (!body || typeof body !== "object") return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 
   const rawMessages = body.messages || [];
   const messages = sanitizeMessages(rawMessages);
@@ -138,11 +146,25 @@ export async function POST(req) {
   } catch (error) {
     return Response.json({ error: error.message }, { status: 400 });
   }
-  const model = body.model || null;
-  const temperature = body.temperature;
-  const maxTokens = body.maxTokens;
+
+  const usage = await startUsage(user, requestChars);
+  if (usage.rejected) return usage.rejected;
+  return meterUsage(async (totals) => {
+    const finish = () => usage.finish(totals);
+    let streaming = false;
+    try {
+      const response = await answer({ body, messages, provider, onStreamEnd: finish });
+      streaming = response.headers.get("Content-Type").startsWith("text/event-stream");
+      return response;
+    } finally {
+      // A stream is still using tokens, and calls finish itself.
+      if (!streaming) await finish();
+    }
+  });
+}
+
+async function answer({ body, messages, provider, onStreamEnd }) {
   const projectState = body.projectState || {};
-  const systemPrompt = body.systemPrompt || SYSTEM_PROMPT;
   const stream = body.stream !== false;
 
   if (body.planOnly) {
@@ -175,18 +197,15 @@ export async function POST(req) {
     }
   }
 
-  const system = buildSystemContext({ systemPrompt, projectState, intent, plan, files: body.files, brand: sanitizeBrand(body.brand) });
+  const system = buildSystemContext({ projectState, intent, plan, files: body.files, brand: sanitizeBrand(body.brand) });
 
   // Non-streaming fallback returns JSON for easier debugging.
   if (!stream) {
     try {
       const content = await runNonStreaming({
         provider,
-        model,
         messages,
         system,
-        temperature,
-        maxTokens,
       });
       return Response.json({ intent, plan, content });
     } catch (error) {
@@ -204,11 +223,8 @@ export async function POST(req) {
         if (plan) enqueueSSE(controller, encoder, plan);
         for await (const chunk of streamText({
           provider,
-          model,
           messages,
           system,
-          temperature,
-          maxTokens,
         })) {
           if (chunk) enqueueSSE(controller, encoder, chunk);
         }
@@ -216,6 +232,8 @@ export async function POST(req) {
         const message = error instanceof Error ? error.message : "stream_error";
         enqueueEvent(controller, encoder, "error", JSON.stringify({ message, code: error?.code }));
       } finally {
+        // Before closing, because a server may stop working once the response is complete.
+        await onStreamEnd();
         controller.close();
       }
     },

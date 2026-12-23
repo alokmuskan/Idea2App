@@ -38,7 +38,7 @@ test("fixes a runtime error and rechecks the same page", async () => {
     stack: "Error: boom\n at A (https://h.io/src/A.jsx?t=1:3:4)\n at r (https://h.io/node_modules/react.js:1:1)",
     route: "/about?token=1",
   });
-  await wait(150);
+  await healer.whenIdle();
   assert.deepEqual(states, ["fixing", "fixed"]);
   assert.deepEqual(routes, ["/about?token=1"]);
   assert.match(traces[0], /page \/about:/);
@@ -49,7 +49,7 @@ test("fixes a runtime error and rechecks the same page", async () => {
 test("a compile error that clears on reload costs no AI call", async () => {
   const { healer, traces } = setup();
   healer.addServerOutput(VITE_ERROR);
-  await wait(150);
+  await healer.whenIdle();
   assert.equal(traces.length, 0);
 });
 
@@ -62,7 +62,7 @@ test("sends the details of a lasting compile error", async () => {
     },
   });
   healer.addServerOutput(VITE_ERROR);
-  await wait(250);
+  await healer.whenIdle();
   assert.deepEqual(states, ["fixing", "fixed"]);
   assert.match(traces[0], /File: src\/App\.jsx/);
   assert.doesNotMatch(traces[0], /unrelated/);
@@ -72,7 +72,7 @@ test("stops after three attempts until the next user message", async () => {
   const fail = (healer) => healer.addRuntimeError({ message: "bad", stack: "" });
   const { healer, states, traces } = setup({ onReload: fail });
   fail(healer);
-  await wait(350);
+  await healer.whenIdle();
   assert.equal(traces.length, 3);
   assert.equal(states.at(-1), "failed");
   fail(healer);
@@ -81,7 +81,7 @@ test("stops after three attempts until the next user message", async () => {
   healer.beginTurn();
   healer.endTurn();
   fail(healer);
-  await wait(60);
+  await healer.whenIdle();
   assert.ok(traces.length > 3);
 });
 
@@ -89,14 +89,13 @@ test("a user message cancels a fix in progress", async () => {
   let cancelled;
   const { healer, states } = setup({
     onFix: async ({ isCancelled }) => {
-      await wait(60);
+      healer.beginTurn();
+      await wait(10);
       cancelled = isCancelled();
     },
   });
   healer.addRuntimeError({ message: "x" });
-  await wait(35);
-  healer.beginTurn();
-  await wait(80);
+  await healer.whenIdle();
   assert.equal(cancelled, true);
   assert.deepEqual(states, ["fixing", "cancelled"]);
 });
@@ -105,7 +104,7 @@ test("never claims success when the server or preview is down", async () => {
   for (const options of [{ loaded: false }, { serverUp: false }]) {
     const { healer, states } = setup(options);
     healer.addRuntimeError({ message: "x" });
-    await wait(120);
+    await healer.whenIdle();
     assert.deepEqual(states, ["fixing", "failed"]);
   }
 });
@@ -113,6 +112,6 @@ test("never claims success when the server or preview is down", async () => {
 test("ignores network noise", async () => {
   const { healer, traces } = setup();
   healer.addRuntimeError({ message: "Failed to fetch" });
-  await wait(50);
+  await healer.whenIdle();
   assert.equal(traces.length, 0);
 });

@@ -11,9 +11,10 @@ import { POST as github } from "../app/api/github/route.js";
 import { GET as openProject, PUT as saveProject } from "../app/api/projects/[id]/route.js";
 import { GET as listProjects } from "../app/api/projects/route.js";
 import { POST as pushDeploy } from "../app/api/push-deploy/route.js";
+import { GET as usage } from "../app/api/usage/route.js";
 import { json, request, stubFetch } from "./helpers.mjs";
 
-const PROTECTED = { chat, deploy, github, openProject, saveProject, listProjects, pushDeploy };
+const PROTECTED = { chat, deploy, github, openProject, saveProject, listProjects, pushDeploy, usage };
 const params = { params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }) };
 
 function turnLoginOn() {

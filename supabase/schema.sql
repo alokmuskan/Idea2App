@@ -50,3 +50,51 @@ alter table public.snapshots enable row level security;
 alter table public.deployments enable row level security;
 revoke all on public.projects, public.snapshots, public.deployments from anon, authenticated;
 grant select, insert, update, delete on public.projects, public.snapshots, public.deployments to service_role;
+
+-- AI tokens used per person and day (UTC). The owner '*' counts everyone together.
+create table if not exists public.ai_usage (
+  owner_id text not null,
+  day date not null,
+  tokens bigint not null default 0,
+  primary key (owner_id, day)
+);
+
+-- Sets tokens aside before a request, so that requests sent at the same time cannot pass the limit
+-- together. Returns 'ok', 'user' (this person's limit is reached) or 'total' (everyone's is).
+create or replace function public.reserve_ai_usage(
+  p_owner text, p_day date, p_tokens bigint, p_limit bigint, p_total_limit bigint
+) returns text language plpgsql set search_path = '' as $$
+begin
+  insert into public.ai_usage (owner_id, day) values ('*', p_day), (p_owner, p_day) on conflict do nothing;
+  -- Always lock the shared row first, so two requests cannot wait for each other.
+  perform 1 from public.ai_usage where owner_id = '*' and day = p_day for update;
+  if exists (
+    select 1 from public.ai_usage where owner_id = p_owner and day = p_day and tokens + p_tokens > p_limit
+  ) then
+    return 'user';
+  end if;
+  if exists (
+    select 1 from public.ai_usage where owner_id = '*' and day = p_day and tokens + p_tokens > p_total_limit
+  ) then
+    return 'total';
+  end if;
+  update public.ai_usage set tokens = tokens + p_tokens where owner_id in ('*', p_owner) and day = p_day;
+  return 'ok';
+end $$;
+
+-- Corrects a reservation once the real number of tokens is known.
+create or replace function public.adjust_ai_usage(p_owner text, p_day date, p_tokens bigint)
+returns void language plpgsql set search_path = '' as $$
+begin
+  perform 1 from public.ai_usage where owner_id = '*' and day = p_day for update;
+  update public.ai_usage set tokens = greatest(0, tokens + p_tokens)
+    where owner_id in ('*', p_owner) and day = p_day;
+end $$;
+
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+grant select, insert, update, delete on public.ai_usage to service_role;
+revoke all on function public.reserve_ai_usage(text, date, bigint, bigint, bigint) from public, anon, authenticated;
+revoke all on function public.adjust_ai_usage(text, date, bigint) from public, anon, authenticated;
+grant execute on function public.reserve_ai_usage(text, date, bigint, bigint, bigint) to service_role;
+grant execute on function public.adjust_ai_usage(text, date, bigint) to service_role;

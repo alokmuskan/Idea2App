@@ -13,6 +13,7 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Long answers:** when an answer hits the output limit, the finished files are kept and the AI is asked for the missing ones.
 - **Layout check:** after each change, pages are measured at phone and desktop width; overlaps, sideways scrolling and cut-off text get one automatic fix, which is undone if it does not help.
 - **Name and logo:** suggested with the plan, editable, and added to the app.
+- **Usage limit:** a daily AI token limit per signed-in person, with an optional limit for everyone together.
 - **Choice of AI:** Groq, OpenAI, Claude or Gemini.
 - **Saved projects:** stored in Supabase and reopened from the landing page (optional).
 - **Push & Deploy:** to GitHub and Vercel (optional).
@@ -72,6 +73,7 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 |---|---|
 | `app/api/chat` | Planning, intent detection and code generation |
 | `app/api/auth`, `lib/auth.js` | GitHub login and access rules |
+| `lib/usageLimit.js`, `app/api/usage` | Daily AI token limit |
 | `app/api/projects`, `lib/supabase.js` | Saved projects |
 | `lib/providers.js` | One interface for all AI providers |
 | `lib/chatOrchestrator.js`, `lib/parser.js` | Turn the AI's reply into files and commands |
@@ -91,4 +93,5 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 - `npm run dev` and `npm start` accept connections from your own computer only.
 - API keys stay on the server. The login session is an encrypted cookie that page scripts cannot read.
 - **Hosting** needs GitHub login, `APP_ORIGIN`, and a start command that listens on the host's address.
-  Set `ALLOWED_GITHUB_USERS` too, or anyone with a GitHub account can use your AI quota.
+  Without `ALLOWED_GITHUB_USERS`, anyone with a GitHub account can use your AI quota, up to
+  `AI_DAILY_TOKENS_PER_USER` a day each. Set `AI_DAILY_TOKENS_TOTAL` to limit everyone together.

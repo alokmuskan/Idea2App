@@ -14,6 +14,7 @@ import ProgressBar from "../../components/ProgressBar.jsx";
 import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
 import TabNotice from "../../components/TabNotice.jsx";
+import UsageMeter from "../../components/UsageMeter.jsx";
 import VersionHistory from "../../components/VersionHistory.jsx";
 import { claimTab, isActiveTab, onTabLost } from "../../lib/activeTab.js";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
@@ -539,6 +540,7 @@ export default function BuilderPage() {
         <div className="flex flex-wrap items-center gap-4">
           {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
           {layoutLabel ? <span className="chip text-muted">{layoutLabel}</span> : null}
+          <UsageMeter refreshKey={`${isLoading} ${progressLabel} ${layoutLabel}`} />
           <ProviderPicker disabled={isLoading} />
           <AccountMenu next="/builder" disabled={isLoading} />
           <FilesChanged count={filesChanged} />
