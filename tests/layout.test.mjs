@@ -61,14 +61,22 @@ test("keeps a layout fix that helps", async () => {
   assert.equal(content(), "new");
 });
 
-test("knows when a layout fix is being written and checked", async () => {
+test("identifies the layout fix in progress until it ends or is cancelled", async () => {
   const seen = [];
-  const { healer } = setup({ measurements: [[finding()], []], onFix: (self) => seen.push(self.isFixing()) });
-  seen.push(healer.isFixing());
-  const run = healer.run();
-  seen.push(healer.isFixing());
-  await run;
-  assert.deepEqual([...seen, healer.isFixing()], [false, false, true, false]);
+  const { healer } = setup({
+    measurements: [[finding()], [], [finding({ width: 1280 })]],
+    onFix: (self) => {
+      seen.push(self.currentFix());
+      if (seen.length === 2) self.cancel();
+    },
+  });
+  assert.equal(healer.currentFix(), null);
+  await healer.run();
+  assert.equal(healer.currentFix(), null);
+  await healer.run();
+  assert.equal(healer.currentFix(), null);
+  assert.ok(seen[0] && seen[1]);
+  assert.notEqual(seen[0], seen[1]);
 });
 
 test("undoes a layout fix that does not help or breaks the app", async () => {
