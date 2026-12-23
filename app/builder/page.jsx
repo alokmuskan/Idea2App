@@ -338,8 +338,9 @@ export default function BuilderPage() {
     const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
 
+    let runtime = null;
     try {
-      const runtime = await getBuilderRuntime();
+      runtime = await getBuilderRuntime();
       await runtime.init();
       const result = await runtime.runTurn(
         {
@@ -392,6 +393,8 @@ export default function BuilderPage() {
       setProgressLabel("Error");
       setProgress(0);
     } finally {
+      // Drop files that were announced but never written, for example when a build failed halfway.
+      if (runtime) setFiles(runtime.getSnapshot().files.map((file) => ({ ...file, status: "done" })));
       isLoadingRef.current = false;
       setIsLoading(false);
     }
@@ -407,11 +410,13 @@ export default function BuilderPage() {
     const appName = brand?.name || brief?.problem?.slice(0, 30) || "idea2app-build";
     setDeployState((prev) => ({ ...prev, isLoading: true }));
     try {
+      // Ship what the app really consists of, not what the page lists.
+      const runtime = await getBuilderRuntime();
       const res = await fetch("/api/push-deploy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          files: files.map((file) => ({ path: file.path, content: file.content })),
+          files: runtime.getSnapshot().files,
           projectId: getProjectId(),
           name: appName,
           repo: appName,

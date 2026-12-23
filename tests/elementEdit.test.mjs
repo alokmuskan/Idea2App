@@ -38,6 +38,7 @@ test("finds the file from the source path or the component name", () => {
   assert.equal(findElementFile(element, files), "src/Card.jsx");
   const react19 = { ...element, file: "", components: ["Link", "Other", "App"] };
   assert.equal(findElementFile(react19, files), "src/Other.jsx");
+  assert.equal(findElementFile({ ...element, file: "package.json", components: [] }, files), "");
   assert.equal(findElementFile({ ...element, file: "src/../../secret", components: ["Nope", ".*"] }, files), "");
 });
 
@@ -46,15 +47,24 @@ async function edit(paths) {
   await engine.writeFiles(files);
   const reply = `<project>${paths.map((path) => `<file path="${path}">const changed = 1;</file>`).join("")}<shell>npm install evil</shell></project>`;
   const fetchImpl = async () => new Response(`data: ${btoa(reply)}\n\n`, { headers: { "X-Intent": "refine" } });
-  const result = await runChatTurn({ engine, payload: { intent: "refine" }, onlyFile: "src/Card.jsx", fetchImpl });
+  const heard = [];
+  const result = await runChatTurn({
+    engine,
+    payload: { intent: "refine" },
+    onlyFile: "src/Card.jsx",
+    fetchImpl,
+    onFile: (event) => heard.push(event.path),
+    onShell: (event) => heard.push(event.command),
+  });
   const changed = engine.getFiles().filter((file) => file.content.includes("changed")).map((file) => file.path);
-  return { result, changed };
+  return { result, changed, heard };
 }
 
 test("an element edit can only change that element's file", async () => {
-  const { result, changed } = await edit(["./src/Card.jsx", "src/App.jsx"]);
+  const { result, changed, heard } = await edit(["./src/Card.jsx", "src/App.jsx"]);
   assert.deepEqual(changed, ["src/Card.jsx"]);
   assert.deepEqual(result.shellCommands, []);
+  assert.deepEqual(heard, ["./src/Card.jsx"], "the page is not told about ignored changes");
   await assert.rejects(edit(["src/App.jsx"]), /nothing was changed/);
 });
 

@@ -21,6 +21,13 @@ test("decodes files that were escaped as XML", () => {
   assert.equal(file.content, "<p>x</p>");
 });
 
+test("unwraps files in CDATA without decoding them", () => {
+  const text = '<file path="a.jsx">\n<![CDATA[<p>1 &lt; 2</p>\n]]>\n</file><file path="b.js">const s = "<![CDATA[";</file>';
+  for (let size = 1; size <= text.length; size += 1) {
+    assert.deepEqual(files(parse(text, size)).map((f) => f.content), ["<p>1 &lt; 2</p>\n", 'const s = "<![CDATA[";'], `chunk ${size}`);
+  }
+});
+
 test("finds every file and command at any chunk size", () => {
   const names = ["a", "b", "c", "d", "e", "f"];
   const body = names.map((n) => `  <file path="${n}.js">code ${n}</file>`).join("\n");
