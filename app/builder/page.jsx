@@ -388,6 +388,10 @@ export default function BuilderPage() {
             setProgressLabel("Writing files");
             setProgress(60);
           },
+          onContinue: () => {
+            showToast("The answer was too long for one reply, so the AI is continuing it. This can take a minute.");
+            setProgressLabel("Continuing");
+          },
           onShell: (event) => {
             setProgressLabel(`Running ${event.command}`);
             setProgress(80);

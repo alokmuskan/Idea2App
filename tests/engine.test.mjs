@@ -86,14 +86,64 @@ test("a broken stream is retried once, then the real error is shown", async () =
   assert.equal(calls, 2);
 });
 
-test("a reply that hit the output limit is not retried", async () => {
-  let calls = 0;
-  const fetchImpl = async () => {
-    calls += 1;
-    return sse('event: error\ndata: {"message":"limit","code":"truncated"}\n\n');
-  };
-  await assert.rejects(runChatTurn({ engine: dryEngine(), payload: {}, fetchImpl }), /limit/);
-  assert.equal(calls, 1);
+const TRUNCATED = 'event: error\ndata: {"message":"limit","code":"truncated"}\n\n';
+const part = (...files) =>
+  `data: ${btoa(`<project>${files.map(([path, content]) => `<file path="${path}">${content}</file>`).join("")}`)}\n\n`;
+
+function cutOffTurn(replies, extra = {}) {
+  const bodies = [];
+  const engine = dryEngine();
+  const continued = [];
+  const turn = runChatTurn({
+    engine,
+    payload: { intent: "create", plan: "1. Build it", messages: [{ role: "user", content: "A quiz app" }] },
+    fetchImpl: async (_, { body }) => {
+      bodies.push(JSON.parse(body));
+      return sse(replies.shift());
+    },
+    onContinue: () => continued.push(true),
+    ...extra,
+  });
+  return { turn, engine, bodies, continued };
+}
+
+test("an answer that hit the output limit is continued from its finished files", async () => {
+  const app = 'import Quiz from "./pages/Quiz";\nexport default function App() {\n  const secret = 1;\n}';
+  const { turn, engine, bodies, continued } = cutOffTurn([
+    `${part(["src/App.jsx", app])}data: ${btoa('<file path="src/pages/Quiz.jsx">half a fi')}\n\n${TRUNCATED}`,
+    part(["src/pages/Quiz.jsx", "export default () => null;"]),
+  ]);
+  const result = await turn;
+  assert.equal(result.filesWritten, 2);
+  assert.equal(contentOf(engine, "src/App.jsx"), app);
+  assert.match(contentOf(engine, "src/pages/Quiz.jsx"), /^export default/);
+  assert.equal(continued.length, 1);
+
+  const [, next] = bodies;
+  assert.equal(next.messages.length, 1);
+  assert.match(next.messages[0].content, /^A quiz app\n/);
+  assert.match(next.messages[0].content, /do not exist yet: src\/pages\/Quiz\n/);
+  assert.match(next.messages[0].content, /export default function App/);
+  assert.doesNotMatch(next.messages[0].content, /secret|half a fi/);
+  assert.equal(next.plan, "1. Build it");
+});
+
+test("a cut-off answer is given up when it makes no progress, and nothing is written", async () => {
+  const one = part(["src/A.jsx", "a"]) + TRUNCATED;
+  const cases = [
+    [[TRUNCATED], 1],
+    [[one, one], 2],
+    [["A", "B", "C", "D", "E"].map((name) => part([`src/${name}.jsx`, "x"]) + TRUNCATED), 4],
+  ];
+  for (const [replies, calls] of cases) {
+    const { turn, engine, bodies } = cutOffTurn(replies);
+    await assert.rejects(turn, /limit/);
+    assert.equal(bodies.length, calls);
+    assert.equal(engine.getFiles().length, 0);
+  }
+  const { turn, bodies } = cutOffTurn([one, 'event: error\ndata: {"message":"quota"}\n\n']);
+  await assert.rejects(turn, /quota/);
+  assert.equal(bodies.length, 2, "does not start over");
 });
 
 test("the logo is added to new apps but not to edits", async () => {

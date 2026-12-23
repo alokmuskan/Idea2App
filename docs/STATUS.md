@@ -43,6 +43,7 @@ the [README](../README.md).
 | Small repairs: missing packages and script tags, no AI needed | Saved real apps |
 | Fitting requests into small provider limits | Real Groq |
 | Click to edit | Real Groq, React 18 and 19 |
+| Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
 | OpenAI, Claude and Gemini | Simulated only |
@@ -51,7 +52,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 77 tests without keys or internet.
+`npm test` runs 78 tests without keys or internet.
 
 ## Left to do
 
@@ -63,9 +64,12 @@ the [README](../README.md).
   model. The builder cannot screenshot the preview from outside, so the page has to draw itself; some
   images or fonts may be missing.
 
-**Found by the benchmark, not fixed yet**
-- `quiz-maker` failed because the answer was cut off at the output limit. The app could continue the
-  answer, or retry with a request for a smaller app.
+**Cut-off answers: one check left**
+- The `quiz-maker` idea failed in the baseline because the answer was cut off at Groq's 8,000 tokens per
+  minute. The builder now keeps the finished files and asks for the missing ones (up to 3 times).
+- Checked with real Groq and `GROQ_MAX_OUTPUT_TOKENS=4000`. Still to see: an answer cut off at the normal
+  limit, where the builder first has to wait up to a minute for the quota. The "after" benchmark covers it.
+- Automatic repairs and click-to-edit changes are not continued, because they are small.
 
 **Later features**
 - *Version history:* save a version after each change, compare and restore. The `snapshots` table exists,
