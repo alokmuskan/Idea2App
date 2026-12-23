@@ -10,7 +10,7 @@ const eslintConfig = [
       "@next/next/no-location-assign-relative-destination": "off",
     },
   },
-  { ignores: ["node_modules/**", ".next/**"] },
+  { ignores: ["node_modules/**", ".next/**", "bench/fixture/**"] },
 ];
 
 export default eslintConfig;

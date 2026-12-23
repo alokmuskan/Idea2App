@@ -3,3 +3,6 @@ node_modules
 .env.local
 .env
 .DS_Store
+# Generated apps and request logs; results.json and report.md are kept.
+bench/results/*/apps
+bench/results/*/usage.jsonl
