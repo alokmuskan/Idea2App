@@ -20,14 +20,17 @@ function setup({ failing = false } = {}) {
       saved[saved.findIndex((other) => other.id === version.id)] = version;
     },
   };
-  const create = () =>
-    createVersionHistory({
+  const create = () => {
+    const history = createVersionHistory({
       store,
       getProjectId: () => project.id,
       ensureProjectId: () => (project.id ||= "new"),
       getFiles: () => project.files,
       onChange: ({ error }) => error && errors.push(error.message),
     });
+    history.bind();
+    return history;
+  };
   return { create, project, saved, errors };
 }
 
@@ -73,6 +76,20 @@ test("saves nothing after signing out or opening another project", async () => {
     assert.equal(project.id, id, "creates no new id");
     assert.deepEqual(saved.map((v) => [v.projectId, v.files[0].content]), [["p1", "1"]]);
     assert.equal(errors.length, 2);
+  }
+});
+
+test("a first build does not end up in a project opened while it was running", async () => {
+  for (const id of [null, "p2"]) {
+    const { create, project, saved, errors } = setup();
+    const history = create();
+    await history.open();
+    project.id = id;
+    project.files = [file("a", "1")];
+    await history.record("First build");
+    assert.equal(saved.length, 0);
+    assert.equal(project.id, id);
+    assert.equal(errors.length, 1);
   }
 });
 
