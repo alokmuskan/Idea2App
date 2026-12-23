@@ -4,6 +4,7 @@
 // - stream generator output as SSE
 import { SYSTEM_PROMPT } from "../../../lib/systemPrompt.js";
 import { classifyIntent } from "../../../lib/intentClassifier.js";
+import { sanitizeBrand } from "../../../lib/brand.js";
 import { runPlanningStep } from "../../../lib/planningStep.js";
 import { getDefaultProviderId, getProviderConfig, streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
@@ -28,11 +29,18 @@ function getIntentDirective(intent) {
 }
 
 // Combine the locked system prompt, mode directive, and project state JSON.
-function buildSystemContext({ systemPrompt, projectState, intent, plan, files }) {
+function buildSystemContext({ systemPrompt, projectState, intent, plan, files, brand }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
   const sections = [systemPrompt, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state, null, 2)}`];
   if (plan) sections.push(`APPROVED PLAN (implement this):\n${plan}`);
+  if (brand && intent === "create") {
+    sections.push(
+      `BRAND:\nThe app is called "${brand.name}". Its logo already exists at /logo.svg. ` +
+        `Show <img src="/logo.svg" alt="" /> next to the name in the navbar. Its colors are ${brand.from} and ${brand.to}: ` +
+        "use them as the accent colors. Do not output public/logo.svg."
+    );
+  }
   const fileContext = intent === "create" ? "" : buildFileContext(files);
   if (fileContext) sections.push(fileContext);
   return sections.join("\n\n");
@@ -100,7 +108,7 @@ function enqueueEvent(controller, encoder, event, data) {
 
 // POST /api/chat
 // Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
-// planOnly returns just a plan as JSON; plan is a user-approved plan to build from.
+// planOnly returns just { plan, brand } as JSON; plan is a user-approved plan to build from.
 export async function POST(req) {
   const { rejected } = authorize(req);
   if (rejected) return rejected;
@@ -133,14 +141,16 @@ export async function POST(req) {
 
   if (body.planOnly) {
     try {
-      const plan = await runPlanningStep({
+      const { plan, brand } = await runPlanningStep({
         messages,
         projectState,
         provider,
         previousPlan: typeof body.previousPlan === "string" ? body.previousPlan : "",
+        withBrand: true,
+        brandName: sanitizeBrand({ name: body.brandName })?.name,
       });
       if (!plan) throw new Error("The model returned an empty plan");
-      return Response.json({ plan });
+      return Response.json({ plan, brand });
     } catch (error) {
       const message = error instanceof Error ? error.message : "planning_error";
       return Response.json({ error: message }, { status: 502 });
@@ -153,17 +163,13 @@ export async function POST(req) {
   // Planning step is only useful for create/refine flows.
   if (!plan && (intent === "create" || intent === "refine")) {
     try {
-      plan = await runPlanningStep({
-        messages,
-        projectState,
-        provider,
-      });
+      ({ plan } = await runPlanningStep({ messages, projectState, provider }));
     } catch {
       plan = "";
     }
   }
 
-  const system = buildSystemContext({ systemPrompt, projectState, intent, plan, files: body.files });
+  const system = buildSystemContext({ systemPrompt, projectState, intent, plan, files: body.files, brand: sanitizeBrand(body.brand) });
 
   // Non-streaming fallback returns JSON for easier debugging.
   if (!stream) {

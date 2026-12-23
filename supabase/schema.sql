@@ -9,6 +9,8 @@ create table if not exists public.projects (
   name text not null,
   brief jsonb,
   plan text not null default '',
+  -- The generated app's name and logo.
+  brand jsonb,
   messages jsonb not null default '[]',
   files jsonb not null default '[]',
   project_state jsonb not null default '{}',
@@ -34,8 +36,9 @@ create table if not exists public.deployments (
   deployed_at timestamptz not null default now()
 );
 
--- Adds the column if you ran an earlier version of this file.
+-- Adds these columns if you ran an earlier version of this file.
 alter table public.projects add column if not exists owner_id text not null default 'local';
+alter table public.projects add column if not exists brand jsonb;
 
 create index if not exists projects_owner_updated_idx on public.projects (owner_id, updated_at desc);
 create index if not exists snapshots_project_id_idx on public.snapshots (project_id);

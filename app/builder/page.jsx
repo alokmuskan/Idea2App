@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import AccountMenu from "../../components/AccountMenu.jsx";
+import BrandLogo from "../../components/BrandLogo.jsx";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
 import Chat from "../../components/Chat.jsx";
 import DeployBar from "../../components/DeployBar.jsx";
@@ -44,6 +45,8 @@ function briefToPrompt(brief) {
 export default function BuilderPage() {
   const [messages, setMessages] = useState([]);
   const [plan, setPlan] = useState("");
+  // { name, symbol, from, to } of the generated app, or null.
+  const [brand, setBrand] = useState(null);
   const [files, setFiles] = useState([]);
   const [progressLabel, setProgressLabel] = useState("Idle");
   const [progress, setProgress] = useState(0);
@@ -74,6 +77,7 @@ export default function BuilderPage() {
     }
     setBrief(readStored("builder:brief", null));
     setPlan(readStored("builder:plan", ""));
+    setBrand(readStored("builder:brand", null));
     setHasBuilt(readStored("builder:files", []).length > 0);
     setHydrated(true);
   }, []);
@@ -88,6 +92,11 @@ export default function BuilderPage() {
     if (!hydrated) return;
     localStorage.setItem("builder:plan", JSON.stringify(plan));
   }, [plan, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem("builder:brand", JSON.stringify(brand));
+  }, [brand, hydrated]);
 
   // Copy the project to the database once things settle after a change.
   useEffect(() => {
@@ -105,7 +114,7 @@ export default function BuilderPage() {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [messages, plan, files, hydrated, isLoading]);
+  }, [messages, plan, brand, files, hydrated, isLoading]);
 
   // Arriving from the landing page with a new brief: draft the plan right away.
   useEffect(() => {
@@ -274,12 +283,15 @@ export default function BuilderPage() {
           planOnly: true,
           provider: loadProviderChoice(),
           previousPlan,
+          // Feedback on a plan keeps the name; "Regenerate" asks for a fresh one.
+          brandName: previousPlan ? "" : brand?.name,
           messages: [{ role: "user", content }],
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Planning failed: ${res.status}`);
       setPlan(data.plan);
+      if (data.brand) setBrand(data.brand);
       setProgressLabel("Waiting for your approval");
     } catch (error) {
       showToast(`Planning failed: ${error instanceof Error ? error.message : "request failed"}`);
@@ -317,6 +329,7 @@ export default function BuilderPage() {
           messages: brief
             ? [{ role: "user", content: briefToPrompt(brief) }, ...nextMessages]
             : nextMessages,
+          brand,
           ...(approvedPlan ? { intent: "create", plan: approvedPlan } : {}),
           stream: true,
         },
@@ -371,6 +384,7 @@ export default function BuilderPage() {
 
   async function handleDeploy() {
     if (files.length === 0) return;
+    const appName = brand?.name || brief?.problem?.slice(0, 30) || "idea2app-build";
     setDeployState((prev) => ({ ...prev, isLoading: true }));
     try {
       const res = await fetch("/api/push-deploy", {
@@ -379,8 +393,8 @@ export default function BuilderPage() {
         body: JSON.stringify({
           files: files.map((file) => ({ path: file.path, content: file.content })),
           projectId: getProjectId(),
-          name: brief?.problem?.slice(0, 30) || "idea2app-build",
-          repo: brief?.problem?.slice(0, 30) || "idea2app-build",
+          name: appName,
+          repo: appName,
         }),
       });
       const data = await res.json();
@@ -402,12 +416,15 @@ export default function BuilderPage() {
   return (
     <main className="min-h-screen px-6 py-8">
       <header className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted">Builder</p>
-          <h1 className="font-display text-3xl tracking-tight">Live product studio</h1>
-          <p className="mt-2 text-sm text-muted">
-            {brief?.problem ? `Brief: ${brief.problem}` : "Start a project from the landing page."}
-          </p>
+        <div className="flex items-center gap-4">
+          <BrandLogo brand={brand} size={56} />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted">Builder</p>
+            <h1 className="font-display text-3xl tracking-tight">{brand?.name || "Live product studio"}</h1>
+            <p className="mt-2 text-sm text-muted">
+              {brief?.problem ? `Brief: ${brief.problem}` : "Start a project from the landing page."}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
@@ -421,6 +438,8 @@ export default function BuilderPage() {
         <div className="grid min-w-0 content-start gap-6">
           <BlueprintCard
             plan={plan}
+            brand={brand}
+            onRename={(name) => setBrand((prev) => ({ ...prev, name }))}
             onConfirm={() => handleSend("Plan approved. Build it.", plan)}
             onRegenerate={() => requestPlan({ previousPlan: plan })}
             needsApproval={needsApproval}
@@ -436,7 +455,7 @@ export default function BuilderPage() {
           <Preview
             url={previewUrl}
             routes={routes}
-            title={brief?.coreAction || "Generated app"}
+            title={brand?.name || brief?.coreAction || "Generated app"}
             reload={previewReload}
             onLoaded={() => emitBuilderEvent(BUILDER_EVENTS.PREVIEW_LOADED)}
           />
