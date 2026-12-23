@@ -58,7 +58,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 118 tests without keys or internet.
+`npm test` runs 121 tests without keys or internet.
 
 ## Left to do
 
@@ -79,9 +79,13 @@ the [README](../README.md).
 
 **Later features**
 - *Real backends:* generated apps get a database and login. The plan is in
-  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 to 3 of 7 are done: data model to SQL, the file
-  for login and data, and the "Database" panel (connect, copy the SQL, check). Generated apps do not use the
-  database yet, so the panel can only check the connection. Next is step 4, generation.
+  [BACKEND_PLAN.md](BACKEND_PLAN.md). Steps 1 to 4 of 7 are done: "Use a real database" next to
+  the plan gives the generated app login and saved data. Tried with real Groq and simulated Supabase replies
+  (our SQL on a real Postgres), not yet on Supabase itself. Of two real Groq builds, the first worked but
+  would have failed to open a book (ids treated as numbers), and the second had a typo that could not be repaired
+  because the daily limit was used up. The instructions were improved afterwards, so build again to confirm. The
+  tables are fixed once the app is built. Next is
+  step 5, later changes to the data.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.

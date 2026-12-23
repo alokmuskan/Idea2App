@@ -14,6 +14,24 @@ function extractSteps(planText) {
   return lines.map((line) => line.replace(/^\d+\.?\s*/, ""));
 }
 
+const ACCESS_LABELS = { private: "only visible to the person who added it", public_read: "visible to everyone" };
+
+function StoredData({ tables }) {
+  return (
+    <div className="mt-5 border-t border-border/70 pt-4 text-sm">
+      <p className="font-medium text-ink">What the app stores</p>
+      <ul className="mt-2 grid gap-2 text-muted">
+        {tables.map((table) => (
+          <li key={table.name} className="break-words">
+            <span className="font-medium text-ink">{table.name.replace(/_/g, " ")}</span> (
+            {ACCESS_LABELS[table.access]}): {table.fields.map((field) => field.name.replace(/_/g, " ")).join(", ")}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // needsApproval: the plan is waiting for the user, so show the action buttons.
 export default function BlueprintCard({
   plan,
@@ -21,6 +39,11 @@ export default function BlueprintCard({
   onRename,
   onConfirm,
   onRegenerate,
+  // The data model of an app with a real database, or null.
+  dataModel,
+  isConnected,
+  usesDatabase,
+  onUsesDatabaseChange,
   autoCollapse,
   needsApproval,
   isLoading,
@@ -83,15 +106,34 @@ export default function BlueprintCard({
               </li>
             ))}
           </ol>
+          {dataModel ? <StoredData tables={dataModel.tables} /> : null}
         </div>
       ) : null}
 
       {needsApproval ? (
         <div className="flex flex-wrap gap-3 border-t border-border/70 px-5 py-4">
+          <label className="flex w-full items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={usesDatabase}
+              onChange={(event) => onUsesDatabaseChange(event.target.checked)}
+              disabled={isLoading}
+              className="mt-1 accent-accent"
+            />
+            <span>
+              <span className="font-medium text-ink">Use a real database</span>
+              <span className="block text-xs text-muted">
+                People can sign up, and their data is saved online in your own Supabase project. Changes the plan.
+              </span>
+            </span>
+          </label>
+          {dataModel && !isConnected ? (
+            <p className="w-full text-xs text-ink">To build this, first connect Supabase in the Database panel.</p>
+          ) : null}
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isLoading || !plan || Boolean(brand && !brand.name.trim())}
+            disabled={isLoading || !plan || Boolean(dataModel && !isConnected) || Boolean(brand && !brand.name.trim())}
             className="rounded-full bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             Confirm and build

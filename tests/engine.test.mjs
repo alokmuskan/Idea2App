@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { claimTab, endActiveTab } from "../lib/activeTab.js";
+import { buildDatabaseFile } from "../lib/backendClient.js";
 import { runChatTurn } from "../lib/chatOrchestrator.js";
 import { createEngine } from "../lib/engine.js";
 import { createErrorRecovery } from "../lib/errorRecovery.js";
@@ -171,6 +172,17 @@ test("the logo is added to new apps but not to edits", async () => {
     assert.equal(Boolean(contentOf(engine, "public/logo.svg")), expected, intent);
     assert.equal(/<title>Schedly/.test(contentOf(engine, "index.html")), expected, intent);
   }
+});
+
+test("a new app gets our database file, whatever the model wrote", async () => {
+  const file = (path, content) => `<file path="${path}">${content}</file>`;
+  const reply = `data: ${btoa(`<project>${file("package.json", "{}")}${file("src/lib/db.js", "rogue")}</project>`)}\n\n`;
+  const model = { tables: [{ name: "notes", access: "private", fields: [{ name: "body", type: "text" }] }] };
+  const databaseFile = buildDatabaseFile(model, { url: "https://abcdefghijklmnopqrst.supabase.co", key: "sb_publishable_x" });
+  const engine = dryEngine();
+  await runChatTurn({ engine, databaseFile, payload: { intent: "create" }, fetchImpl: async () => new Response(reply) });
+  assert.equal(contentOf(engine, "src/lib/db.js"), databaseFile.content);
+  assert.match(contentOf(engine, "package.json"), /@supabase\/supabase-js/);
 });
 
 test("adds well-known packages that the code imports, and only those", async () => {

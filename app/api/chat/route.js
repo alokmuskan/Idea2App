@@ -2,6 +2,9 @@
 // - classify intent
 // - optionally plan
 // - stream generator output as SSE
+import { DATABASE_FILE } from "../../../lib/backendClient.js";
+import { databaseInstructions } from "../../../lib/backendPrompt.js";
+import { dataModelOrNull } from "../../../lib/projectBackend.js";
 import { SYSTEM_PROMPT } from "../../../lib/systemPrompt.js";
 import { classifyIntent } from "../../../lib/intentClassifier.js";
 import { sanitizeBrand } from "../../../lib/brand.js";
@@ -33,7 +36,7 @@ function getIntentDirective(intent) {
 }
 
 // Combine the locked system prompt, mode directive, and project state JSON.
-function buildSystemContext({ projectState, intent, plan, files, brand }) {
+function buildSystemContext({ projectState, intent, plan, files, brand, dataModel }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
   const sections = [SYSTEM_PROMPT, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state)}`];
@@ -45,7 +48,10 @@ function buildSystemContext({ projectState, intent, plan, files, brand }) {
         "use them as the accent colors. Do not output public/logo.svg."
     );
   }
-  const fileContext = intent === "create" ? "" : buildFileContext(files);
+  if (dataModel) sections.push(databaseInstructions(dataModel));
+  // The instructions describe the database file in fewer words than its code.
+  const isHidden = (path) => Boolean(dataModel) && path === DATABASE_FILE;
+  const fileContext = intent === "create" ? "" : buildFileContext(files, isHidden);
   if (fileContext) sections.push(fileContext);
   return sections.join("\n\n");
 }
@@ -53,7 +59,7 @@ function buildSystemContext({ projectState, intent, plan, files, brand }) {
 // Current file contents, so refine/debug/explain work from real code instead of guessing.
 const MAX_FILE_CONTEXT_CHARS = 120000;
 
-function buildFileContext(files) {
+function buildFileContext(files, isHidden) {
   if (!Array.isArray(files)) return "";
   const included = [];
   const omitted = [];
@@ -61,7 +67,7 @@ function buildFileContext(files) {
   for (const file of files) {
     if (typeof file?.path !== "string" || typeof file.content !== "string") continue;
     // Documentation and images cost tokens without helping a code change.
-    if (/(^|\/)readme\.md$|\.svg$/i.test(file.path)) {
+    if (/(^|\/)readme\.md$|\.svg$/i.test(file.path) || isHidden(file.path)) {
       omitted.push(file.path);
       continue;
     }
@@ -117,7 +123,8 @@ function enqueueEvent(controller, encoder, event, data) {
 
 // POST /api/chat
 // Body: { messages, provider, projectState, stream, planOnly, previousPlan, plan, ... }
-// planOnly returns just { plan, brand } as JSON; plan is a user-approved plan to build from.
+// planOnly returns just { plan, brand, dataModel } as JSON; withDatabase asks for a data model too.
+// dataModel: what an app with a database stores; see lib/dataModel.js. plan is a user-approved plan to build from.
 // skipPlan saves a request for changes too small to need a plan.
 // The model, its settings and the system prompt are not up to the caller: anyone who can sign in
 // could otherwise use the server's keys for something else than building apps.
@@ -167,19 +174,21 @@ export async function POST(req) {
 async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
   const projectState = body.projectState || {};
   const stream = body.stream !== false;
+  const dataModel = dataModelOrNull(body.dataModel);
 
   if (body.planOnly) {
     try {
-      const { plan, brand } = await runPlanningStep({
+      const planned = await runPlanningStep({
         messages,
         projectState,
         provider,
         previousPlan: typeof body.previousPlan === "string" ? body.previousPlan : "",
         withBrand: true,
         brandName: sanitizeBrand({ name: body.brandName })?.name,
+        withData: body.withDatabase === true,
       });
-      if (!plan) throw new Error("The model returned an empty plan");
-      return Response.json({ plan, brand });
+      if (!planned.plan) throw new Error("The model returned an empty plan");
+      return Response.json(planned);
     } catch (error) {
       const message = error instanceof Error ? error.message : "planning_error";
       return Response.json({ error: message }, { status: 502 });
@@ -194,13 +203,20 @@ async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
   // Planning step is only useful for create/refine flows.
   if (!plan && !body.skipPlan && (intent === "create" || intent === "refine")) {
     try {
-      ({ plan } = await runPlanningStep({ messages, projectState, provider }));
+      ({ plan } = await runPlanningStep({ messages, projectState, provider, dataModel }));
     } catch {
       plan = "";
     }
   }
 
-  const system = buildSystemContext({ projectState, intent, plan, files: body.files, brand: sanitizeBrand(body.brand) });
+  const system = buildSystemContext({
+    projectState,
+    intent,
+    plan,
+    files: body.files,
+    brand: sanitizeBrand(body.brand),
+    dataModel,
+  });
 
   // Non-streaming fallback returns JSON for easier debugging.
   if (!stream) {

@@ -1,6 +1,6 @@
 # Plan: real backends for generated apps
 
-Status: approved. Steps 1 to 3 are done. Generated apps do not use the database yet.
+Status: approved. Steps 1 to 4 are done.
 
 ## Goal
 
@@ -46,7 +46,7 @@ Each step works and is tested on its own.
    change and delete per table. AI edits to this file are ignored.
 3. **Connect panel (done).** `components/BackendPanel.jsx`, `lib/backendCheck.js`. Paste the URL and publishable key, copy the SQL, press "Check". The check confirms that
    the tables exist and that a signed-out visitor cannot read private ones.
-4. **Generation.** "Use a real database" next to the plan. The planner and system prompt then allow login and
+4. **Generation (done).** `lib/backendPrompt.js`. "Use a real database" next to the plan. The planner and system prompt then allow login and
    data through `src/lib/db.js` only. Without it, apps are built as they are today.
 5. **Later changes.** A new table or field gives additional SQL to run. Nothing is ever dropped automatically.
    Today a new table works, but a new field in an existing table makes the SQL stop without changing anything.
@@ -70,6 +70,10 @@ Changed: `lib/systemPrompt.js`, `lib/planningStep.js`, `lib/parser.js`, `lib/cha
   testing. The panel has to explain this.
 - **Restoring a version** changes the code but not the database. The version list has to say so.
 - **Self-healing** must not "fix" a missing table by changing code. That error should point to the SQL instead.
+
+- **Rows shared between two people** are not possible yet: a lender cannot see who asked to borrow something. The
+  planner is told to leave such features out. A third access level, "also visible to the owner of the referenced
+  row", would allow them.
 
 ## Not included
 

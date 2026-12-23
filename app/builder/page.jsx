@@ -22,7 +22,7 @@ import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
 import { findElementFile } from "../../lib/previewBridge.js";
 import { getProjectId, saveCurrentProject } from "../../lib/currentProject.js";
-import { sanitizeBackend } from "../../lib/projectBackend.js";
+import { loadBackend, sanitizeBackend, saveBackend } from "../../lib/projectBackend.js";
 import { loadProviderChoice } from "../../lib/providerChoice.js";
 
 function readStored(key, fallback) {
@@ -49,6 +49,10 @@ function briefToPrompt(brief) {
   ].join("\n");
 }
 
+function changeBackend(backend, change) {
+  return sanitizeBackend({ appId: crypto.randomUUID(), ...backend, ...change });
+}
+
 export default function BuilderPage() {
   // "active" once this tab may use the project; see TabNotice for the others.
   const [tabStatus, setTabStatus] = useState("checking");
@@ -58,6 +62,8 @@ export default function BuilderPage() {
   const [brand, setBrand] = useState(null);
   // The generated app's own database, or null; see lib/projectBackend.js.
   const [backend, setBackend] = useState(null);
+  // The choice for the plan that is being drafted, or null when none is.
+  const [plannedDatabase, setPlannedDatabase] = useState(null);
   const [files, setFiles] = useState([]);
   const [progressLabel, setProgressLabel] = useState("Idle");
   const [progress, setProgress] = useState(0);
@@ -107,7 +113,7 @@ export default function BuilderPage() {
     setBrief(readStored("builder:brief", null));
     setPlan(readStored("builder:plan", ""));
     setBrand(readStored("builder:brand", null));
-    setBackend(sanitizeBackend(readStored("builder:backend", null)));
+    setBackend(loadBackend());
     setHasBuilt(readStored("builder:files", []).length > 0);
     setHydrated(true);
   }, [tabStatus]);
@@ -130,7 +136,7 @@ export default function BuilderPage() {
 
   useEffect(() => {
     if (!hydrated || !isActiveTab()) return;
-    localStorage.setItem("builder:backend", JSON.stringify(backend));
+    saveBackend(backend);
   }, [backend, hydrated]);
 
   // Copy the project to the database once things settle after a change.
@@ -328,8 +334,9 @@ export default function BuilderPage() {
   }
 
   // Draft a plan from the brief plus anything the user has added in chat.
-  async function requestPlan({ history = messages, previousPlan = "" } = {}) {
+  async function requestPlan({ history = messages, previousPlan = "", withDatabase = Boolean(backend?.model) } = {}) {
     if (isLoadingRef.current) return;
+    setPlannedDatabase(withDatabase);
     isLoadingRef.current = true;
     setIsLoading(true);
     setProgressLabel("Planning");
@@ -346,6 +353,7 @@ export default function BuilderPage() {
           planOnly: true,
           provider: loadProviderChoice(),
           previousPlan,
+          withDatabase,
           // Feedback on a plan keeps the name; "Regenerate" asks for a fresh one.
           brandName: previousPlan ? "" : brand?.name,
           messages: [{ role: "user", content }],
@@ -355,6 +363,7 @@ export default function BuilderPage() {
       if (!res.ok) throw new Error(data.error || `Planning failed: ${res.status}`);
       setPlan(data.plan);
       if (data.brand) setBrand(data.brand);
+      setBackend((prev) => changeBackend(prev, { model: data.dataModel }));
       setProgressLabel("Waiting for your approval");
     } catch (error) {
       showToast(`Planning failed: ${error instanceof Error ? error.message : "request failed"}`);
@@ -363,6 +372,7 @@ export default function BuilderPage() {
     } finally {
       isLoadingRef.current = false;
       setIsLoading(false);
+      setPlannedDatabase(null);
     }
   }
 
@@ -494,10 +504,17 @@ export default function BuilderPage() {
     }
   }
 
-  function handleConnect(connection) {
-    setBackend((prev) =>
-      sanitizeBackend({ appId: prev?.appId ?? crypto.randomUUID(), model: prev?.model ?? null, connection })
-    );
+  async function handleConnect(connection) {
+    const next = changeBackend(backend, { connection });
+    setBackend(next);
+    if (!connection || !hasBuilt) return;
+    // The app that is already built has to use the new connection too.
+    saveBackend(next);
+    try {
+      await (await getBuilderRuntime()).updateDatabase();
+    } catch (error) {
+      showToast(`Could not update the app: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
   }
 
   function handleCopy(file) {
@@ -538,6 +555,10 @@ export default function BuilderPage() {
 
   const needsApproval = Boolean(brief) && !hasBuilt;
 
+  const backendPanel = backend?.model ? (
+    <BackendPanel backend={backend} onConnect={handleConnect} disabled={isLoading} />
+  ) : null;
+
   if (tabStatus !== "active") return <TabNotice status={tabStatus} />;
 
   return (
@@ -574,6 +595,10 @@ export default function BuilderPage() {
             onRename={(name) => setBrand((prev) => ({ ...prev, name }))}
             onConfirm={() => handleSend("Plan approved. Build it.", plan)}
             onRegenerate={() => requestPlan({ previousPlan: plan })}
+            dataModel={backend?.model}
+            isConnected={Boolean(backend?.connection)}
+            usesDatabase={plannedDatabase ?? Boolean(backend?.model)}
+            onUsesDatabaseChange={(withDatabase) => requestPlan({ withDatabase })}
             needsApproval={needsApproval}
             isLoading={isLoading}
             autoCollapse={files.length > 0}
@@ -590,6 +615,8 @@ export default function BuilderPage() {
           <ShellLog lines={shellLines} />
         </div>
         <div className="grid min-w-0 content-start gap-6">
+          {/* First while it is needed to go on, and out of the way afterwards. */}
+          {needsApproval ? backendPanel : null}
           <Preview
             url={previewUrl}
             routes={routes}
@@ -609,7 +636,7 @@ export default function BuilderPage() {
             isLoading={deployState.isLoading}
             disabled={files.length === 0}
           />
-          <BackendPanel backend={backend} onConnect={handleConnect} disabled={isLoading} />
+          {needsApproval ? null : backendPanel}
           <VersionHistory versions={versions} onRestore={handleRestore} disabled={isLoading} />
         </div>
       </section>

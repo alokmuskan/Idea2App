@@ -88,7 +88,7 @@ function SetupSql({ sql, projectRef }) {
   );
 }
 
-function CheckResult({ result, hasTables }) {
+function CheckResult({ result }) {
   if (result.error) {
     return (
       <p role="alert" className="text-red-700">
@@ -104,9 +104,7 @@ function CheckResult({ result, hasTables }) {
         </li>
       ))}
       {result.problems.length ? null : (
-        <li className="text-green-800">
-          {hasTables ? "Everything is set up, and visitors cannot reach private data." : "The connection works."}
-        </li>
+        <li className="text-green-800">Everything is set up, and visitors cannot reach private data.</li>
       )}
       {result.notes.map((text) => (
         <li key={text} className="text-muted">
@@ -117,12 +115,11 @@ function CheckResult({ result, hasTables }) {
   );
 }
 
-// backend: { appId, connection, model } or null; see lib/projectBackend.js.
+// backend: { appId, connection, model }, with a model; see lib/projectBackend.js.
 // onConnect(connection) is called with null to disconnect.
 export default function BackendPanel({ backend, onConnect, disabled }) {
-  const connection = backend?.connection ?? null;
-  const model = backend?.model ?? null;
-  const sql = useMemo(() => (model ? buildBackendSql(model, backend.appId) : ""), [model, backend]);
+  const { connection } = backend;
+  const sql = useMemo(() => buildBackendSql(backend.model, backend.appId), [backend]);
   const [checking, setChecking] = useState(false);
   // The last result and what it was about, so it disappears when that changes.
   const [checked, setChecked] = useState(null);
@@ -131,7 +128,7 @@ export default function BackendPanel({ backend, onConnect, disabled }) {
   async function handleCheck() {
     setChecking(true);
     try {
-      setChecked({ connection, sql, ...(await checkBackend(connection, model)) });
+      setChecked({ connection, sql, ...(await checkBackend(connection, backend.model)) });
     } catch (error) {
       setChecked({ connection, sql, error: error.message });
     } finally {
@@ -154,17 +151,13 @@ export default function BackendPanel({ backend, onConnect, disabled }) {
                 Disconnect
               </button>
             </div>
-            {sql ? (
-              <SetupSql sql={sql} projectRef={new URL(connection.url).hostname.split(".")[0]} />
-            ) : (
-              <p className="text-muted">The setup SQL appears here once the app has a list of what it stores.</p>
-            )}
+            <SetupSql sql={sql} projectRef={new URL(connection.url).hostname.split(".")[0]} />
             <div>
               <button type="button" onClick={handleCheck} disabled={checking} className={buttonClass}>
                 {checking ? "Checking..." : "Check"}
               </button>
             </div>
-            {result ? <CheckResult result={result} hasTables={Boolean(sql)} /> : null}
+            {result ? <CheckResult result={result} /> : null}
           </>
         ) : (
           <ConnectForm onConnect={onConnect} disabled={disabled} />

@@ -95,6 +95,10 @@ test("errors say what to do", async () => {
     stubFetch(() => json({ code, message: "original message" }, status));
     await assert.rejects(db.bookings.add({ title: "a" }), message);
   }
+  stubFetch(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  await assert.rejects(db.bookings.add({ title: "a" }), /could not be reached/);
   // Nothing matched: the access rules hide other people's rows.
   stubFetch(() => json([]));
   await assert.rejects(db.bookings.update("1", { title: "a" }), /belongs to someone else/);
@@ -119,7 +123,7 @@ test("sign up, log in and log out, reporting each change once", async () => {
   assert.deepEqual(seen, [null]);
 
   assert.equal((await signUp("a@b.c", "secret1")).needsConfirmation, true);
-  assert.equal((await logIn("a@b.c", "secret1")).id, "u1");
+  assert.equal((await logIn("a@b.c", "secret1")).user.id, "u1");
   await logIn("a@b.c", "secret1");
   await wait(20);
   assert.deepEqual(seen, [null, "u1"]);

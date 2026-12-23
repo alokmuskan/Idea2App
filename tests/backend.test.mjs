@@ -99,7 +99,7 @@ test("running the SQL again keeps the data and applies a stricter access level",
   assert.equal((await as(ANN, "select * from bookings")).length, 1);
 
   const stricter = structuredClone(MODEL);
-  stricter.tables[1].access = "private";
+  for (const table of stricter.tables) table.access = "private";
   await asAdmin(buildBackendSql(stricter, APP));
   assert.equal((await as(ANN, "select * from posts")).length, 1);
   assert.equal(await as(BOB, "select * from posts"), 0);
@@ -208,6 +208,10 @@ test("anything unusual in a data model is refused", () => {
     [table({ fields: [{ name: "b", type: "constructor" }] }), /Use one of: text/],
     [table({ fields: [text("b", { required: "yes" })] }), /must be true or false/],
     [table({ fields: [{ name: "b", type: "reference", table: "users" }] }), /does not exist/],
+    [
+      { tables: [...table().tables, { name: "c", access: "public_read", fields: [{ name: "a", type: "reference", table: "a" }] }] },
+      /"c" is public_read but refers to the private table "a"/,
+    ],
     [{ tables: [...table().tables, ...table().tables] }, /The table "a" is listed twice/],
   ]) {
     assert.throws(() => readDataModel(model), message);
