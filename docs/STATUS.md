@@ -5,7 +5,7 @@ the [README](../README.md).
 
 ## Pick up here
 
-1. **Finish the "before" benchmark.** 17 of 30 ideas are done, and 16 of them work. It must run with the
+1. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
    code from before the layout check, so the two runs can be compared:
 
    ```
