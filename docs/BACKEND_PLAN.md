@@ -1,6 +1,6 @@
 # Plan: real backends for generated apps
 
-Status: waiting for approval. Nothing here is built yet.
+Status: approved. Step 1 is done. The builder does not use it yet.
 
 ## Goal
 
@@ -39,7 +39,7 @@ Every table gets `id`, `user_id` and `created_at`. Anything not on a fixed list 
 
 Each step works and is tested on its own.
 
-1. **Data model to SQL.** `lib/dataModel.js` checks the model, `lib/backendSql.js` writes tables, grants and
+1. **Data model to SQL (done).** `lib/dataModel.js` checks the model, `lib/backendSql.js` writes tables, grants and
    rules. Tests run on a real Postgres (PGlite, a new dev dependency) and try to read and change another
    user's rows.
 2. **Client file.** Our code writes `src/lib/db.js` into the app: sign up, log in, log out, and list, add,
@@ -49,6 +49,7 @@ Each step works and is tested on its own.
 4. **Generation.** "Use a real database" next to the plan. The planner and system prompt then allow login and
    data through `src/lib/db.js` only. Without it, apps are built as they are today.
 5. **Later changes.** A new table or field gives additional SQL to run. Nothing is ever dropped automatically.
+   Today a new table works, but a new field in an existing table makes the SQL stop without changing anything.
 6. **Deploy.** The app already contains the URL and publishable key. Add a note on setting the site address
    in Supabase, which login emails need.
 7. **Real test.** A booking app with two accounts: each sees only their own bookings.
@@ -74,7 +75,7 @@ Changed: `lib/systemPrompt.js`, `lib/planningStep.js`, `lib/parser.js`, `lib/cha
 
 File uploads, payments, data shared by teams, admin roles, server functions, realtime updates.
 
-## Decisions needed
+## Decisions made
 
-1. Is it right that users connect their own Supabase project?
-2. Is pasting the SQL by hand good enough for version 1?
+1. Users connect their own Supabase project.
+2. In version 1 they paste the SQL into Supabase by hand.

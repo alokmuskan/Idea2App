@@ -12,14 +12,14 @@ the [README](../README.md).
    git switch feature/click-to-edit
    npm install
    npm run bench -- --name baseline
-   git switch feature/usage-limit
+   git switch feature/backends
    ```
 
    Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
    when started again.
 2. **Decide on the AI screenshot check** (see "Left to do").
-3. **Run the "after" benchmark** on `feature/usage-limit` with `--name visual-check`, and compare.
-4. **Merge.** `feature/usage-limit` contains everything. It has not been pushed.
+3. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
+4. **Merge.** `feature/backends` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -31,7 +31,8 @@ the [README](../README.md).
 | `feature/click-to-edit` | The above, plus click to edit and blank page detection | No |
 | `feature/visual-check` | The above, plus the layout check and continued answers | No |
 | `feature/version-history` | The above, plus version history and one tab at a time | No |
-| `feature/usage-limit` | **All work so far** | No |
+| `feature/usage-limit` | The above, plus the AI usage limit | No |
+| `feature/backends` | **All work so far** | No |
 | `upgrade/next-16` | Same as `fix/core-pipeline`; can be deleted | No |
 
 ## Done
@@ -57,7 +58,7 @@ the [README](../README.md).
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 99 tests without keys or internet.
+`npm test` runs 109 tests without keys or internet.
 
 ## Left to do
 
@@ -78,7 +79,8 @@ the [README](../README.md).
 
 **Later features**
 - *Real backends:* generated apps get a database and login. The plan is in
-  [BACKEND_PLAN.md](BACKEND_PLAN.md) and waits for approval.
+  [BACKEND_PLAN.md](BACKEND_PLAN.md). Step 1 of 7 is done (data model to SQL); nothing in the builder
+  uses it yet. Next is step 2, the client file.
 
 **Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
 besides Groq that you plan to use.
