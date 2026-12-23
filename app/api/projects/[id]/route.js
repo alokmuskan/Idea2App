@@ -1,5 +1,5 @@
-// Load (GET) or save (PUT) one project.
-import { rejectCrossSite } from "../../../../lib/requestGuard.js";
+// Load (GET) or save (PUT) one of the user's projects.
+import { authorize } from "../../../../lib/auth.js";
 import { getProject, isSupabaseConfigured, saveProject } from "../../../../lib/supabase.js";
 
 export const runtime = "nodejs";
@@ -26,12 +26,12 @@ function readFields(body) {
 }
 
 export async function GET(req, { params }) {
-  const rejected = rejectCrossSite(req);
+  const { user, rejected } = authorize(req);
   if (rejected) return rejected;
   if (!UUID.test(params.id)) return Response.json({ error: "Invalid project id" }, { status: 400 });
   if (!isSupabaseConfigured()) return Response.json({ error: "Supabase is not set up" }, { status: 400 });
   try {
-    const project = await getProject(params.id);
+    const project = await getProject(user.id, params.id);
     if (!project) return Response.json({ error: "Project not found" }, { status: 404 });
     return Response.json({ project });
   } catch (error) {
@@ -41,7 +41,7 @@ export async function GET(req, { params }) {
 
 // Body: { name, brief, plan, messages, files, projectState, baseVersion }
 export async function PUT(req, { params }) {
-  const rejected = rejectCrossSite(req);
+  const { user, rejected } = authorize(req);
   if (rejected) return rejected;
   if (!UUID.test(params.id)) return Response.json({ error: "Invalid project id" }, { status: 400 });
   if (!isSupabaseConfigured()) return Response.json({ configured: false });
@@ -57,7 +57,7 @@ export async function PUT(req, { params }) {
   const baseVersion = Number.isInteger(body.baseVersion) && body.baseVersion > 0 ? body.baseVersion : 0;
 
   try {
-    const version = await saveProject(params.id, fields, baseVersion);
+    const version = await saveProject(user.id, params.id, fields, baseVersion);
     if (!version) return Response.json({ error: "Changed elsewhere", conflict: true }, { status: 409 });
     return Response.json({ configured: true, version });
   } catch (error) {

@@ -7,7 +7,7 @@ import { classifyIntent } from "../../../lib/intentClassifier.js";
 import { runPlanningStep } from "../../../lib/planningStep.js";
 import { getDefaultProviderId, getProviderConfig, streamText } from "../../../lib/providers.js";
 import { runNonStreaming } from "../../../lib/fallback.js";
-import { rejectCrossSite } from "../../../lib/requestGuard.js";
+import { authorize } from "../../../lib/auth.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,7 +102,7 @@ function enqueueEvent(controller, encoder, event, data) {
 // Body: { messages, provider, model, projectState, stream, planOnly, previousPlan, plan, ... }
 // planOnly returns just a plan as JSON; plan is a user-approved plan to build from.
 export async function POST(req) {
-  const rejected = rejectCrossSite(req);
+  const { rejected } = authorize(req);
   if (rejected) return rejected;
 
   let body = {};

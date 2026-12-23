@@ -4,6 +4,8 @@
 -- The current copy of each project.
 create table if not exists public.projects (
   id uuid primary key,
+  -- "github:<user id>", or "local" when the app runs without login.
+  owner_id text not null default 'local',
   name text not null,
   brief jsonb,
   plan text not null default '',
@@ -32,7 +34,10 @@ create table if not exists public.deployments (
   deployed_at timestamptz not null default now()
 );
 
-create index if not exists projects_updated_at_idx on public.projects (updated_at desc);
+-- Adds the column if you ran an earlier version of this file.
+alter table public.projects add column if not exists owner_id text not null default 'local';
+
+create index if not exists projects_owner_updated_idx on public.projects (owner_id, updated_at desc);
 create index if not exists snapshots_project_id_idx on public.snapshots (project_id);
 create index if not exists deployments_snapshot_id_idx on public.deployments (snapshot_id);
 

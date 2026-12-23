@@ -162,7 +162,12 @@ export default function Brief({ onSubmit }) {
       return;
     }
     // Full page load, so the old project's WebContainer is torn down too.
-    window.location.assign("/builder");
+    // The brief is stored already, so it survives signing in.
+    const account = await fetch("/api/auth/me")
+      .then((res) => res.json())
+      .catch(() => ({}));
+    const needsLogin = account.status === "signed-out";
+    window.location.assign(needsLogin ? "/api/auth/login?next=%2Fbuilder" : "/builder");
   }
 
   return (

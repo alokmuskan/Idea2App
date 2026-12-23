@@ -1,7 +1,7 @@
 // Vercel deployment endpoint. Accepts a file tree and returns a live URL.
-import { deployToVercel, normalizeFilesInput, sanitizeName } from "../../../lib/shipping.js";
+import { deployToVercel, normalizeFilesInput, vercelName } from "../../../lib/shipping.js";
 import { recordDeployment } from "../../../lib/supabase.js";
-import { rejectCrossSite } from "../../../lib/requestGuard.js";
+import { authorize } from "../../../lib/auth.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // POST /api/deploy
 // Body: { files, name, target, teamId, projectId }
 export async function POST(req) {
-  const rejected = rejectCrossSite(req);
+  const { user, rejected } = authorize(req);
   if (rejected) return rejected;
 
   let body = {};
@@ -37,12 +37,12 @@ export async function POST(req) {
   try {
     const { url, deployment } = await deployToVercel({
       files,
-      name: sanitizeName(body.name || body.projectName),
+      name: vercelName(user, body.name || body.projectName),
       target: body.target,
       teamId: process.env.VERCEL_TEAM_ID,
       token,
     });
-    await recordDeployment({ projectId: body.projectId, files, vercelUrl: url });
+    await recordDeployment({ ownerId: user.id, projectId: body.projectId, files, vercelUrl: url });
     return Response.json({ url, deployment });
   } catch (error) {
     const message = error instanceof Error ? error.message : "vercel_deploy_failed";

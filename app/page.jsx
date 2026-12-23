@@ -1,3 +1,4 @@
+import AccountMenu from "../components/AccountMenu.jsx";
 import Brief from "../components/Brief.jsx";
 
 export default function Home() {
@@ -14,6 +15,7 @@ export default function Home() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <AccountMenu />
           <span className="chip border-accent bg-white/70 text-accent">Hackathon build</span>
           <span className="chip border-border bg-white/70 text-muted">36-48 hours</span>
         </div>

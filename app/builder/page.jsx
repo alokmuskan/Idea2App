@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AccountMenu from "../../components/AccountMenu.jsx";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
 import Chat from "../../components/Chat.jsx";
 import DeployBar from "../../components/DeployBar.jsx";
@@ -411,6 +412,7 @@ export default function BuilderPage() {
         <div className="flex flex-wrap items-center gap-4">
           {saveLabel ? <span className="chip text-muted">{saveLabel}</span> : null}
           <ProviderPicker disabled={isLoading} />
+          <AccountMenu next="/builder" disabled={isLoading} />
           <FilesChanged count={filesChanged} />
         </div>
       </header>

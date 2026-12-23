@@ -12,7 +12,10 @@ export default function SavedProjects() {
     let alive = true;
     fetchSavedProjects()
       .then((data) => alive && setProjects(data.projects))
-      .catch((err) => alive && setError(`Could not load your saved projects: ${err.message}`));
+      .catch((err) => {
+        // Signed out: the sign-in button is enough.
+        if (alive && err.status !== 401) setError(`Could not load your saved projects: ${err.message}`);
+      });
     return () => {
       alive = false;
     };
