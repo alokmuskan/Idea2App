@@ -94,9 +94,10 @@ test("a prompt that does not fit what is left is not sent", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("text in other scripts counts as more tokens", () => {
+test("symbols, digits and other scripts count as more tokens than words", () => {
   assert.equal(estimateTokens("abcdefgh"), 2);
-  assert.equal(estimateTokens("日本語ab"), 4);
+  assert.equal(estimateTokens("日本語ab"), 5);
+  assert.equal(estimateTokens("{}();=12"), 8);
 });
 
 test("leaving before the end of an answer is counted in full", async () => {
