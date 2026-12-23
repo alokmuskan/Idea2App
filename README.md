@@ -78,6 +78,7 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 | `lib/engine.js`, `lib/webcontainer.js` | Run the generated app |
 | `lib/previewBridge.js`, `lib/elementEdit.js` | Pick an element in the preview and edit only its file |
 | `lib/appHealer.js` | Detect and fix errors in the running app |
+| `lib/activeTab.js` | Let one tab at a time use the builder |
 | `lib/versionHistory.js`, `lib/versionStore.js` | Save versions in the browser |
 | `lib/compareFiles.js` | Compare two versions line by line |
 | `lib/continueAnswer.js` | Finish answers that were cut off |

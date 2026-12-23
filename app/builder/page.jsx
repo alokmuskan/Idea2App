@@ -13,7 +13,9 @@ import Preview from "../../components/Preview.jsx";
 import ProgressBar from "../../components/ProgressBar.jsx";
 import ProviderPicker from "../../components/ProviderPicker.jsx";
 import ShellLog from "../../components/ShellLog.jsx";
+import TabNotice from "../../components/TabNotice.jsx";
 import VersionHistory from "../../components/VersionHistory.jsx";
+import { claimTab, isActiveTab, onTabLost } from "../../lib/activeTab.js";
 import { BUILDER_EVENTS, emitBuilderEvent } from "../../lib/builderEvents.js";
 import { getBuilderRuntime } from "../../lib/builderRuntime.js";
 import { findElementFile } from "../../lib/previewBridge.js";
@@ -45,6 +47,8 @@ function briefToPrompt(brief) {
 }
 
 export default function BuilderPage() {
+  // "active" once this tab may use the project; see TabNotice for the others.
+  const [tabStatus, setTabStatus] = useState("checking");
   const [messages, setMessages] = useState([]);
   const [plan, setPlan] = useState("");
   // { name, symbol, from, to } of the generated app, or null.
@@ -79,6 +83,17 @@ export default function BuilderPage() {
   const toastTimerRef = useRef(null);
 
   useEffect(() => {
+    let alive = true;
+    const stopListening = onTabLost(() => setTabStatus((status) => (status === "active" ? "lost" : status)));
+    claimTab().then((active) => alive && setTabStatus(active ? "active" : "elsewhere"));
+    return () => {
+      alive = false;
+      stopListening();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tabStatus !== "active") return;
     setMessages(readStored("builder:messages", []));
     const storedState = readStored("builder:projectState", {});
     if (Array.isArray(storedState.routes)) {
@@ -89,21 +104,21 @@ export default function BuilderPage() {
     setBrand(readStored("builder:brand", null));
     setHasBuilt(readStored("builder:files", []).length > 0);
     setHydrated(true);
-  }, []);
+  }, [tabStatus]);
 
   useEffect(() => {
     // Wait for the saved history to load, or this would overwrite it with [].
-    if (!hydrated) return;
+    if (!hydrated || !isActiveTab()) return;
     localStorage.setItem("builder:messages", JSON.stringify(messages));
   }, [messages, hydrated]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !isActiveTab()) return;
     localStorage.setItem("builder:plan", JSON.stringify(plan));
   }, [plan, hydrated]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !isActiveTab()) return;
     localStorage.setItem("builder:brand", JSON.stringify(brand));
   }, [brand, hydrated]);
 
@@ -111,6 +126,7 @@ export default function BuilderPage() {
   useEffect(() => {
     if (!hydrated || isLoading) return;
     const timer = setTimeout(async () => {
+      if (!isActiveTab()) return;
       try {
         const status = await saveCurrentProject();
         setSaveLabel(status === "saved" || status === "copied" ? "Saved" : "");
@@ -132,6 +148,7 @@ export default function BuilderPage() {
   }, [hydrated]);
 
   useEffect(() => {
+    if (tabStatus !== "active") return;
     let alive = true;
     (async () => {
       try {
@@ -159,7 +176,7 @@ export default function BuilderPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [tabStatus]);
 
   useEffect(() => {
     const handleFile = (event) => {
@@ -206,7 +223,7 @@ export default function BuilderPage() {
     const handleProjectState = (event) => {
       const state = event.detail || {};
       if (Array.isArray(state.routes)) setRoutes(state.routes);
-      localStorage.setItem("builder:projectState", JSON.stringify(state));
+      if (isActiveTab()) localStorage.setItem("builder:projectState", JSON.stringify(state));
     };
 
     const handlePreview = (event) => {
@@ -503,6 +520,8 @@ export default function BuilderPage() {
   }
 
   const needsApproval = Boolean(brief) && !hasBuilt;
+
+  if (tabStatus !== "active") return <TabNotice status={tabStatus} />;
 
   return (
     <main className="min-h-screen px-6 py-8">

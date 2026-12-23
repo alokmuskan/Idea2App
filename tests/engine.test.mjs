@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { claimTab, endActiveTab } from "../lib/activeTab.js";
 import { runChatTurn } from "../lib/chatOrchestrator.js";
 import { createEngine } from "../lib/engine.js";
 import { createErrorRecovery } from "../lib/errorRecovery.js";
@@ -8,7 +9,11 @@ import { selectFixFiles } from "../lib/fixContext.js";
 const dryEngine = () => createEngine({ mode: "dry-run" });
 const contentOf = (engine, path) => engine.getFiles().find((f) => f.path === path)?.content;
 
-afterEach(() => delete globalThis.window);
+afterEach(() => {
+  delete globalThis.window;
+  delete globalThis.localStorage;
+  delete globalThis.sessionStorage;
+});
 
 test("keeps the generated Vite config and pins Tailwind 3", async () => {
   const engine = dryEngine();
@@ -53,7 +58,11 @@ test("files survive a refresh; full or corrupt storage is handled", async () => 
       },
       removeItem: (key) => store.delete(key),
     },
+    addEventListener() {},
   };
+  globalThis.localStorage = window.localStorage;
+  globalThis.sessionStorage = { getItem: () => null, removeItem() {} };
+  assert.equal(await claimTab(), true);
   const before = dryEngine();
   assert.equal(await before.restoreProject(), false);
   await before.writeFiles([{ path: "package.json", content: '{"name":"x"}' }, { path: "src/A.jsx", content: "<A/>" }]);
@@ -67,6 +76,13 @@ test("files survive a refresh; full or corrupt storage is handled", async () => 
   full = true;
   await after.writeFiles([{ path: "z.js", content: "1" }]);
   assert.match(message, /too large/);
+
+  // After signing out in another tab, this one must not bring the project back.
+  full = false;
+  endActiveTab();
+  store.clear();
+  await after.writeFiles([{ path: "z.js", content: "2" }]);
+  assert.equal(store.size, 0);
 
   store.set("builder:files", "{bad");
   assert.equal(await dryEngine().restoreProject(), false);

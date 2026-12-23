@@ -44,6 +44,7 @@ the [README](../README.md).
 | Small repairs: missing packages and script tags, no AI needed | Saved real apps |
 | Fitting requests into small provider limits | Real Groq |
 | Click to edit | Real Groq, React 18 and 19 |
+| One builder tab at a time; signing out closes the builder in every tab | Simulated AI and login, in Chrome |
 | Version history: compare and restore earlier versions | Simulated AI, in Chrome |
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
@@ -95,8 +96,6 @@ besides Groq that you plan to use.
   features behave correctly.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
   a project to another computer, and signing out deletes them.
-- With two builder tabs open, the tab used last overwrites the project files in the browser. This includes a
-  tab left open after signing out in another one. Versions are protected against this, the files are not.
 - Generated apps are frontend only.
 
 ## What real runs taught us
