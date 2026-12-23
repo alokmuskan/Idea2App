@@ -14,6 +14,8 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Saved projects:** stored in Supabase and reopened from the landing page (optional).
 - **Push & Deploy:** to GitHub and Vercel (optional).
 
+What is finished, what is next and what has been learned is in [docs/STATUS.md](docs/STATUS.md).
+
 Generated apps are frontend only: React, Vite, Tailwind CSS and React Router, with sample data and
 localStorage in place of a backend.
 

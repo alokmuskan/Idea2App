@@ -1,0 +1,101 @@
+# Project status
+
+Last updated 23 December 2026. Start here when picking the project up again. Setup and structure are in
+the [README](../README.md).
+
+## Pick up here
+
+1. **Finish the benchmark.** It continues where it stopped, and needs about 2 days of free Groq quota:
+
+   ```
+   npm run bench -- --name baseline
+   ```
+
+   Read `bench/results/baseline/report.md`. Do this before step 2, so there is a clean "before" number.
+2. **Build the visual self-check** (design below).
+3. **Run the benchmark again** with `--name visual-check` and compare the two reports.
+4. **Merge.** `feature/click-to-edit` contains everything. It has not been pushed.
+
+## Branches
+
+| Branch | Contains | On GitHub (as last fetched) |
+|---|---|---|
+| `main` | The original version | Yes |
+| `fix/core-pipeline` | Everything up to the Next.js 16 upgrade | Yes |
+| `feature/benchmark` | The above, plus the benchmark and repair fixes | No |
+| `feature/click-to-edit` | **All work so far** | No |
+| `upgrade/next-16` | Same as `fix/core-pipeline`; can be deleted | No |
+
+## Done
+
+| Feature | Checked with |
+|---|---|
+| Brief, plan approval, streaming build, live preview | Real Groq |
+| App name and logo | Real Groq |
+| Self-healing of compile and runtime errors | Real Groq |
+| Self-healing of blank pages | Simulated AI only |
+| Small repairs: missing packages and script tags, no AI needed | Saved real apps |
+| Fitting requests into small provider limits | Real Groq |
+| Click to edit | Real Groq, React 18 and 19 |
+| Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
+| OpenAI, Claude and Gemini | Simulated only |
+| Saved projects (Supabase) | A local stand-in only |
+| GitHub login | Simulated only |
+| Push & Deploy (GitHub, Vercel) | Simulated only |
+| Next.js 16 and React 19 | Tests, build and browser |
+
+`npm test` runs 68 tests without keys or internet.
+
+## Left to do
+
+**Next feature: visual self-check**
+- *Measured check, free, after every build:* open each page at phone and desktop width, look for overlaps,
+  sideways scrolling and cut-off text, and allow one automatic fix. The script in `lib/previewBridge.js`
+  already runs inside the preview and can do the measuring. New file: `lib/layoutCheck.js`.
+- *AI check, on a button:* send screenshots to a model that reads images. `lib/providers.js` only sends
+  text today. Groq's documented option is `qwen/qwen3.8-27b`, a preview model. The builder cannot
+  screenshot the preview from outside, so the page has to draw itself; some images or fonts may be missing.
+
+**Later features**
+- *Version history:* save a version after each change, compare and restore. The `snapshots` table exists,
+  but is only used for deploys.
+- *Real backends:* generated apps get Supabase tables and login. Needs its own plan, mainly for access
+  rules and keeping keys safe.
+
+**Try with real accounts** (steps in the README): Supabase, GitHub login, Vercel, and any AI provider
+besides Groq that you plan to use.
+
+**Before sharing it online**
+- A usage limit per user, so visitors cannot use up the AI quota. Not built yet.
+- GitHub login, `ALLOWED_GITHUB_USERS`, `APP_ORIGIN`, and a start command that listens on the host's address.
+- A demo video of about 60 seconds, and screenshots and an architecture diagram in the README.
+
+## Known limits
+
+- The Groq account used here allows 8,000 tokens a minute and 100 requests a day per model. Groq counts the
+  prompt plus the room reserved for the answer. `lib/providers.js` shrinks requests to fit.
+- Normal chat edits send almost all the code, so they can be refused for larger apps. Click to edit and
+  self-healing send only the files involved.
+- The benchmark checks that every page opens, shows content and throws no error. It does not check that
+  features behave correctly.
+- Generated apps are frontend only.
+
+## What real runs taught us
+
+These problems never showed up with simulated AI, so try changes with a real model too.
+
+| Problem | Fix |
+|---|---|
+| Code imports packages that `package.json` lacks | Well-known ones are added automatically (`lib/projectRepairs.js`) |
+| Groq refused every repair as too large (error 413) | Send fewer files and reserve less room for the answer |
+| `index.html` did not load the app, so the page stayed blank | The script tag is added automatically |
+| Files wrapped in `<![CDATA[...]]>` | Unwrapped in `lib/parser.js` |
+| Large packages take over 20 seconds on first load | The benchmark waits up to a minute |
+
+The first trial, before these fixes, is kept in `bench/results/trial/`: 1 of 3 apps worked.
+
+## Unexplained files
+
+`smoke-test-result.json`, `streaming-test-result.json`, `streaming-response.txt` and
+`streaming-response-reconstructed.txt` in the project root are left over from early tests. They can
+probably be deleted.
