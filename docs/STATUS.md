@@ -10,7 +10,8 @@ Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
 
 1. **Confirm step 4 with real Groq.** The daily limit ran out on 24 December before the last changes to the AI's
    instructions could be tried. Run `npm run dev`, enter an idea, tick "Use a real database", connect Supabase,
-   run the setup SQL and build. Then sign up, add something and open its page.
+   run the setup SQL and build. Then sign up, add something and open its page. Without a Supabase project, use
+   `node tests/browser/realDatabaseApp.mjs` (after `npm run build`), which saves the code and screenshots.
 2. **Build step 5:** new kinds of data in an app that is already built.
 3. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
    code from before the layout check, so the two runs can be compared:
@@ -68,6 +69,20 @@ Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
 | Next.js 16 and React 19 | Tests, build and browser |
 
 `npm test` runs 121 tests without keys or internet.
+
+`npm run build` and then `npm run test:browser` uses the builder in Chrome, with a simulated AI (`tests/browser/`):
+
+| Test | Checks |
+|---|---|
+| `database` | An app with a real database, from the plan to two people using it |
+| `panel` | The Database panel |
+| `versions` | Version history, continued answers and an automatic repair |
+| `tabs` | One builder tab at a time, and signing out |
+| `usageLimit` | The daily AI limit |
+| `layout`, `layoutRules` | The layout check |
+
+`fakeSupabase.mjs` stands in for Supabase and runs our SQL on a real Postgres; it is useful for steps 5 to 7 below.
+`node tests/browser/realDatabaseApp.mjs` does one build with real Groq (about 10,000 tokens) and is not part of the run.
 
 ## Left to do
 

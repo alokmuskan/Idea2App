@@ -57,6 +57,7 @@ and `SESSION_SECRET`. Projects saved before login was turned on are not shown af
 |---|---|
 | `npm run dev` | Development server |
 | `npm test` | Tests; no keys or internet needed |
+| `npm run test:browser` | Uses the built app in Chrome with a simulated AI (about 5 minutes). Needs `npm run build` first, Chrome and internet, but no keys. Add names to run only some, such as `-- database tabs` |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |
 | `npm run bench` | Reliability benchmark; uses real AI quota, see [bench/README.md](bench/README.md) |

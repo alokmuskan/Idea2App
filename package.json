@@ -11,6 +11,7 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint .",
     "test": "node --no-warnings --test \"tests/*.test.mjs\"",
+    "test:browser": "node tests/browser/run.mjs",
     "bench": "node bench/run.mjs"
   },
   "dependencies": {
