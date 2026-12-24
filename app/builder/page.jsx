@@ -6,6 +6,7 @@ import BackendPanel from "../../components/BackendPanel.jsx";
 import BrandLogo from "../../components/BrandLogo.jsx";
 import BlueprintCard from "../../components/BlueprintCard.jsx";
 import Chat from "../../components/Chat.jsx";
+import DesignCheck from "../../components/DesignCheck.jsx";
 import DeployBar from "../../components/DeployBar.jsx";
 import ErrorToast from "../../components/ErrorToast.jsx";
 import FileLog from "../../components/FileLog.jsx";
@@ -406,16 +407,16 @@ export default function BuilderPage() {
     return requestPlan({ history });
   }
 
-  async function handleSend(text, approvedPlan = "") {
+  async function handleSend(text, approvedPlan = "", element = target) {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
     setIsLoading(true);
     setSelecting(false);
-    const skipsPlan = Boolean(approvedPlan || target);
+    const skipsPlan = Boolean(approvedPlan || element);
     setProgressLabel(skipsPlan ? "Generating files" : "Planning");
     setProgress(skipsPlan ? 35 : 20);
 
-    const content = target ? `${text}\n\n(Selected: <${target.tag}> in ${target.file})` : text;
+    const content = element ? `${text}\n\n(Selected: <${element.tag}> in ${element.file})` : text;
     const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
 
@@ -429,7 +430,7 @@ export default function BuilderPage() {
             ? [{ role: "user", content: briefToPrompt(brief) }, ...nextMessages]
             : nextMessages,
           brand,
-          target,
+          target: element,
           request: text,
           ...(approvedPlan ? { intent: "create", plan: approvedPlan } : {}),
           stream: true,
@@ -527,6 +528,14 @@ export default function BuilderPage() {
     } catch (error) {
       showToast(`Could not update the app: ${error instanceof Error ? error.message : "unknown error"}`);
     }
+  }
+
+  const handleCheckDesign = async (route) => (await getBuilderRuntime()).checkDesign(route);
+
+  // A suggestion is about the whole page, not about an element that is still picked.
+  function handleDesignFix(text) {
+    setTarget(null);
+    return handleSend(text, "", null);
   }
 
   function handleCopy(file) {
@@ -641,6 +650,14 @@ export default function BuilderPage() {
             onSelect={handleSelect}
             onBlank={handleBlank}
           />
+          {hasBuilt ? (
+            <DesignCheck
+              routes={routes}
+              onCheck={handleCheckDesign}
+              onFix={handleDesignFix}
+              disabled={isLoading || !previewUrl}
+            />
+          ) : null}
           <DeployBar
             onDeploy={handleDeploy}
             vercelUrl={deployState.vercelUrl}

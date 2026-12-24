@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const TESTS = ["database", "panel", "versions", "tabs", "usageLimit", "layout", "layoutRules"];
+const TESTS = ["database", "panel", "versions", "tabs", "usageLimit", "layout", "layoutRules", "design"];
 const AT_ONCE = 2;
 
 const chosen = process.argv.slice(2);

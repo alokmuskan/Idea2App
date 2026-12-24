@@ -14,11 +14,7 @@ export default function Home() {
             <h1 className="font-display text-2xl tracking-tight">AI App Builder</h1>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <AccountMenu />
-          <span className="chip border-accent bg-white/70 text-accent">Hackathon build</span>
-          <span className="chip border-border bg-white/70 text-muted">36-48 hours</span>
-        </div>
+        <AccountMenu />
       </header>
 
       <section className="mx-auto mt-10 grid max-w-6xl gap-8 lg:grid-cols-[1.1fr_0.9fr]">
@@ -28,15 +24,15 @@ export default function Home() {
             Plan, build, and ship a product before your coffee cools.
           </h2>
           <p className="mt-4 text-base text-muted">
-            This builder turns a focused brief into a live React app with streaming generation, live preview,
-            and one-click deployment to GitHub and Vercel.
+            Four answers become a working React app that runs in your browser, repairs its own errors, and ships to
+            GitHub and Vercel.
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {[
-              "Intent classifier and plan-first workflow",
-              "Live streaming file writes with progress UI",
-              "WebContainer runtime with instant preview",
-              "Push & deploy to GitHub + Vercel",
+              "You approve the plan before anything is built",
+              "Errors and layout mistakes are found and fixed",
+              "Click an element in the preview to change it",
+              "Optional database and login, in your own Supabase project",
             ].map((item) => (
               <div key={item} className="rounded-2xl border border-border bg-white/70 px-4 py-3 text-sm">
                 {item}

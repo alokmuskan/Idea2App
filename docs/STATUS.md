@@ -5,28 +5,14 @@ the [README](../README.md).
 
 ## Pick up here
 
-The work in progress is **real backends** (generated apps with a database and login), on `feature/backends`.
-Steps 1 to 6 of 7 are done and committed; see "Real backends" below.
+All planned features are built, on `feature/backends`, which has not been pushed. What is left needs the owner's
+accounts, quota or decisions, and is listed step by step in [YOUR_STEPS.md](../YOUR_STEPS.md):
 
-1. **Try it on Supabase (step 7).** This needs a free Supabase project. Run `npm run dev`, enter an idea for a booking
-   app, tick "Use a real database", connect Supabase, run the setup SQL and build. Sign up with two accounts: each must
-   see only their own bookings. Then ask for a change that needs new data, such as "add notes to each booking".
-2. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
-   code from before the layout check, so the two runs can be compared:
-
-   ```
-   git switch feature/click-to-edit
-   npm install
-   npm run bench -- --name baseline
-   git switch feature/backends
-   npm install
-   ```
-
-   Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
-   when started again.
-3. **Decide on the AI screenshot check** (see "Left to do").
-4. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
-5. **Merge.** `feature/backends` contains everything. It has not been pushed.
+1. Push the branch.
+2. Test generated apps on Supabase itself. **Until then, treat the database feature as unconfirmed.**
+3. Try saved projects, GitHub login and Vercel with real accounts.
+4. Finish the "before" benchmark (18 of 30 ideas done, 17 work) and run the "after" one.
+5. Record a demo.
 
 ## Branches
 
@@ -58,6 +44,7 @@ Steps 1 to 6 of 7 are done and committed; see "Real backends" below.
 | Version history: compare and restore earlier versions | Simulated AI, in Chrome |
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
+| Design check: an AI looks at a page and suggests changes | Real Groq on three pages; drawing the page in Chrome |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
 | Real database and login for generated apps, also for later changes (steps 1 to 6) | Simulated AI in Chrome with two accounts; our SQL on a real Postgres; real Groq builds, see below; not yet on Supabase |
 | OpenAI, Claude and Gemini | Simulated only |
@@ -66,7 +53,7 @@ Steps 1 to 6 of 7 are done and committed; see "Real backends" below.
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 126 tests without keys or internet.
+`npm test` runs 130 tests without keys or internet.
 
 `npm run build` and then `npm run test:browser` uses the builder in Chrome, with a simulated AI (`tests/browser/`):
 
@@ -78,19 +65,12 @@ Steps 1 to 6 of 7 are done and committed; see "Real backends" below.
 | `tabs` | One builder tab at a time, and signing out |
 | `usageLimit` | The daily AI limit |
 | `layout`, `layoutRules` | The layout check |
+| `design` | The design check: real screenshots, and changes only on request |
 
 `fakeSupabase.mjs` stands in for Supabase and runs our SQL on a real Postgres; it cannot replace the test on Supabase itself.
 `node tests/browser/realDatabaseApp.mjs` does one build and one change with real Groq (about 20,000 tokens) and is not part of the run.
 
 ## Left to do
-
-**AI screenshot check, on a button (optional)**
-- The measured layout check is done. It found no problems in the 16 benchmark apps measured so far, so
-  the small-screen rule in the build prompt seems to work, and the check is mainly a safety net.
-- An AI check could judge what cannot be measured, such as poor contrast, weak spacing or a dull design.
-  `lib/providers.js` only sends text today. Groq's documented option is `qwen/qwen3.8-27b`, a preview
-  model. The builder cannot screenshot the preview from outside, so the page has to draw itself; some
-  images or fonts may be missing.
 
 **Cut-off answers: one check left**
 - The `quiz-maker` idea failed in the baseline because the answer was cut off at Groq's 8,000 tokens per
@@ -134,7 +114,7 @@ besides Groq that you plan to use.
   `supabase/schema.sql` again: the usage limit needs its new table and functions, and saving projects needs the
   new `backend` column.
 - GitHub login, `ALLOWED_GITHUB_USERS`, `APP_ORIGIN`, and a start command that listens on the host's address.
-- A demo video of about 60 seconds, and screenshots and an architecture diagram in the README.
+- A demo video of about 60 seconds.
 
 ## Known limits
 
@@ -142,6 +122,8 @@ besides Groq that you plan to use.
   prompt plus the room reserved for the answer. `lib/providers.js` shrinks requests to fit.
 - Normal chat edits send all the code. If that is too large for the AI provider's plan, they send only the files that the
   plan names and those connected to them. A change that involves many files can still be refused as too large.
+- The design check draws the page itself, because a browser does not let one site photograph another. Web fonts and some
+  pictures can be missing. Its suggestions can be wrong. A free Groq account allows about one check a minute.
 - The benchmark checks that every page opens, shows content and throws no error. It does not check that
   features behave correctly.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
@@ -161,6 +143,7 @@ These problems never showed up with simulated AI, so try changes with a real mod
 | "Add a page" was taken for a new app, so the AI rewrote files without seeing them and features got lost | An app that exists is always changed, never created again |
 | The AI answered a change with a patch, which was saved as the file | Clearer instructions; a patch is asked for again and never saved |
 | The AI listed rows with `where: { id: undefined }`, which returns nothing | It can filter by a list of ids, and is told how to list everything |
+| Without thinking first, the vision model reported design problems that were not there | It thinks briefly, and leaves out what the layout check measures |
 | The AI treats database ids as numbers | The instructions say that ids are texts |
 | Files wrapped in `<![CDATA[...]]>` | Unwrapped in `lib/parser.js` |
 | Large packages take over 20 seconds on first load | The benchmark waits up to a minute |

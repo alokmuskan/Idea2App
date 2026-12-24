@@ -3,6 +3,8 @@
 Describe a product in four answers and get a working React app: planned, built, previewed in your
 browser, fixed when it breaks, and shipped to GitHub and Vercel.
 
+![The builder with an app it generated](docs/images/builder.png)
+
 ## Features
 
 - **Plan first:** review, change or regenerate the plan before anything is built.
@@ -12,6 +14,7 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Version history:** every change is saved as a version. See what changed line by line, and go back to any version without losing the later ones.
 - **Long answers:** when an answer hits the output limit, the finished files are kept and the AI is asked for the missing ones.
 - **Layout check:** after each change, pages are measured at phone and desktop width; overlaps, sideways scrolling and cut-off text get one automatic fix, which is undone if it does not help.
+- **Design check:** on request, an AI looks at a page on a phone and a desktop and suggests improvements. You choose which ones to make.
 - **Real database and login (not yet tried on Supabase itself):** an option next to the plan. The app saves its data in your own Supabase project; Idea2App writes the tables and access rules, not the AI.
 - **Name and logo:** suggested with the plan, editable, and added to the app.
 - **Usage limit:** a daily AI token limit per signed-in person, with an optional limit for everyone together.
@@ -19,7 +22,10 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Saved projects:** stored in Supabase and reopened from the landing page (optional).
 - **Push & Deploy:** to GitHub and Vercel (optional).
 
-What is finished, what is next and what has been learned is in [docs/STATUS.md](docs/STATUS.md).
+What is finished, what is next and what has been learned is in [docs/STATUS.md](docs/STATUS.md). The steps that need
+your own accounts are in [YOUR_STEPS.md](YOUR_STEPS.md).
+
+![The start page](docs/images/start.png)
 
 Generated apps use React, Vite, Tailwind CSS and React Router. They keep sample data in localStorage, unless
 you choose a real database.
@@ -65,11 +71,30 @@ and `SESSION_SECRET`. Projects saved before login was turned on are not shown af
 
 ## How it works
 
+```mermaid
+flowchart LR
+  subgraph browser [Your browser]
+    brief[Brief and chat] --> approve[Plan you approve]
+    engine[Files] --> container[WebContainer<br/>npm install, Vite]
+    container --> preview[Live preview]
+    preview -- errors, layout mistakes --> healer[Self-healing]
+    engine --> versions[(Version history)]
+  end
+  subgraph server [Next.js server]
+    chat[Planner and code generator]
+    design[Design check]
+  end
+  approve --> chat
+  healer --> chat
+  chat -- streamed files --> engine
+  preview -- screenshots --> design
+  chat --> ai[Groq, OpenAI, Claude or Gemini]
+  design --> ai
+  preview -. app data .-> db[(Your Supabase project)]
+  engine --> ship[GitHub and Vercel]
 ```
-Brief -> plan and brand -> your approval -> files stream in -> npm install -> live preview
-                                                  ^                              |
-                                                  +------- automatic fixes <-----+
-```
+
+The server checks the login and the usage limit before each AI request.
 
 | Path | Purpose |
 |---|---|
@@ -87,6 +112,8 @@ Brief -> plan and brand -> your approval -> files stream in -> npm install -> li
 | `lib/compareFiles.js` | Compare two versions line by line |
 | `lib/continueAnswer.js` | Finish answers that were cut off |
 | `lib/layoutCheck.js`, `lib/layoutHealer.js` | Measure the layout and fix mistakes |
+| `lib/designReview.js`, `app/api/design` | Let an AI look at screenshots of a page |
+| `lib/dataModel.js`, `lib/backendSql.js`, `lib/backendClient.js` | Database, access rules and login for generated apps |
 | `lib/projectRepairs.js` | Fix common mistakes without AI, such as missing packages |
 | `lib/shipping.js` | GitHub and Vercel |
 

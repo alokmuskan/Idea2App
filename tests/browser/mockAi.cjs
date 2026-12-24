@@ -179,10 +179,19 @@ function answer(system, prompt) {
   return `<project>${CHART_CHANGE}</project>`;
 }
 
+// Suggests one change, which the word "break" is not part of. Refuses anything but two real images.
+function reviewDesign(content) {
+  const images = content.filter((part) => part.image_url?.url.startsWith("data:image/jpeg;base64,"));
+  const suggestions = images.length === 2 ? [{ problem: "The title is plain.", change: "chart: use a better title." }] : [];
+  return { choices: [{ message: { content: JSON.stringify({ suggestions }) }, finish_reason: "stop" }] };
+}
+
 globalThis.fetch = async (url, options = {}) => {
   if (!String(url?.url || url).startsWith("https://api.groq.com/")) return realFetch(url, options);
   const { messages, stream } = JSON.parse(options.body);
-  const prompt = messages.at(-1).content;
+  const lastContent = messages.at(-1).content;
+  if (Array.isArray(lastContent)) return Response.json(reviewDesign(lastContent));
+  const prompt = lastContent;
   const text = answer(messages[0].content, prompt);
   if (!stream) return Response.json({ choices: [{ message: { content: text }, finish_reason: "stop" }] });
 
