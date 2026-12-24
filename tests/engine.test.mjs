@@ -180,9 +180,28 @@ test("a new app gets our database file, whatever the model wrote", async () => {
   const model = { tables: [{ name: "notes", access: "private", fields: [{ name: "body", type: "text" }] }] };
   const databaseFile = buildDatabaseFile(model, { url: "https://abcdefghijklmnopqrst.supabase.co", key: "sb_publishable_x" });
   const engine = dryEngine();
-  await runChatTurn({ engine, databaseFile, payload: { intent: "create" }, fetchImpl: async () => new Response(reply) });
+  await runChatTurn({ engine, getDatabaseFile: () => databaseFile, payload: { intent: "create" }, fetchImpl: async () => new Response(reply) });
   assert.equal(contentOf(engine, "src/lib/db.js"), databaseFile.content);
   assert.match(contentOf(engine, "package.json"), /@supabase\/supabase-js/);
+});
+
+test("a patch instead of a whole file is asked for again and never saved", async () => {
+  const project = (content) => `<project><file path="src/A.jsx">${content}</file></project>`;
+  const patchText = '\n@@\n-import a from "a";\n+import b from "b";';
+  for (const [second, saved] of [["export default 1;", "export default 1;"], [patchText, "old"]]) {
+    const engine = dryEngine();
+    await engine.writeFiles([{ path: "src/A.jsx", content: "old" }]);
+    let requests = 0;
+    const fetchImpl = async () => {
+      requests += 1;
+      return requests === 1 ? new Response(`data: ${btoa(project(patchText))}\n\n`) : Response.json({ content: project(second) });
+    };
+    const turn = runChatTurn({ engine, payload: { intent: "refine" }, fetchImpl });
+    if (saved === "old") await assert.rejects(turn, /only parts of files/);
+    else await turn;
+    assert.equal(requests, 2);
+    assert.equal(contentOf(engine, "src/A.jsx"), saved);
+  }
 });
 
 test("adds well-known packages that the code imports, and only those", async () => {

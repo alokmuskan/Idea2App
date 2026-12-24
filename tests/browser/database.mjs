@@ -90,9 +90,28 @@ await runBrowserTest({ port: 3411 }, async ({ app, browser, check, screenshot })
   await idle();
   check("the AI cannot change the database file or drop its package", await hasDatabase());
 
+  await send("add tags");
+  await page.getByText("This change stores new data: notes.place, tags.").waitFor({ timeout: 60000 });
+  await idle();
+  await shown("Run the setup SQL");
+  await checkButton.click();
+  await panel.getByText('"tags" does not exist yet').waitFor();
+  await panel.getByText('"notes" lacks some fields').waitFor();
+  check("a change with new data says that the SQL must run again", true);
+  await supabase.runSql(await panel.locator("pre").innerText());
+  await checkButton.click();
+  await panel.getByText("Everything is set up").waitFor();
+  await preview.getByRole("button", { name: "Add label" }).click();
+  await shown("label of ann@example.com");
+  await preview.getByRole("button", { name: "Add place" }).click();
+  await shown("place of ann@example.com");
+  const notes = await supabase.rows("notes");
+  check("new data is stored next to the old", notes.length === 2 && notes.some((note) => note.body === "body of ann@example.com" && note.place === null));
+
   await page.reload();
   await preview.getByText("Hello ann@example.com").waitFor({ timeout: FIRST_LOAD_MS });
   await shown("body of ann@example.com");
+  await shown("label of ann@example.com");
   check("a refresh keeps the login and the data", true);
 
   await panel.getByRole("button", { name: "Disconnect" }).click();

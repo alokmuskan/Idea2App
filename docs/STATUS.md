@@ -6,14 +6,12 @@ the [README](../README.md).
 ## Pick up here
 
 The work in progress is **real backends** (generated apps with a database and login), on `feature/backends`.
-Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
+Steps 1 to 6 of 7 are done and committed; see "Real backends" below.
 
-1. **Confirm step 4 with real Groq.** The daily limit ran out on 24 December before the last changes to the AI's
-   instructions could be tried. Run `npm run dev`, enter an idea, tick "Use a real database", connect Supabase,
-   run the setup SQL and build. Then sign up, add something and open its page. Without a Supabase project, use
-   `node tests/browser/realDatabaseApp.mjs` (after `npm run build`), which saves the code and screenshots.
-2. **Build step 5:** new kinds of data in an app that is already built.
-3. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
+1. **Try it on Supabase (step 7).** This needs a free Supabase project. Run `npm run dev`, enter an idea for a booking
+   app, tick "Use a real database", connect Supabase, run the setup SQL and build. Sign up with two accounts: each must
+   see only their own bookings. Then ask for a change that needs new data, such as "add notes to each booking".
+2. **Finish the "before" benchmark.** 18 of 30 ideas are done, and 17 of them work. It must run with the
    code from before the layout check, so the two runs can be compared:
 
    ```
@@ -26,9 +24,9 @@ Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
 
    Results are in `bench/results/baseline/report.md`. It stops when Groq's quota runs out and continues
    when started again.
-4. **Decide on the AI screenshot check** (see "Left to do").
-5. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
-6. **Merge.** `feature/backends` contains everything. It has not been pushed.
+3. **Decide on the AI screenshot check** (see "Left to do").
+4. **Run the "after" benchmark** on `feature/backends` with `--name visual-check`, and compare.
+5. **Merge.** `feature/backends` contains everything. It has not been pushed.
 
 ## Branches
 
@@ -61,14 +59,14 @@ Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
 | Continues answers that hit the output limit | Real Groq, with a lowered limit |
 | Layout check at phone and desktop width, with one automatic fix | Real Groq |
 | Reliability benchmark (30 ideas, 13 planted bugs) | Real Groq |
-| Real database and login for generated apps (steps 1 to 4) | Simulated AI in Chrome with two accounts; our SQL on a real Postgres; two real Groq builds, see below; not yet on Supabase |
+| Real database and login for generated apps, also for later changes (steps 1 to 6) | Simulated AI in Chrome with two accounts; our SQL on a real Postgres; real Groq builds, see below; not yet on Supabase |
 | OpenAI, Claude and Gemini | Simulated only |
 | Saved projects (Supabase) | A local stand-in only |
 | GitHub login | Simulated only |
 | Push & Deploy (GitHub, Vercel) | Simulated only |
 | Next.js 16 and React 19 | Tests, build and browser |
 
-`npm test` runs 121 tests without keys or internet.
+`npm test` runs 126 tests without keys or internet.
 
 `npm run build` and then `npm run test:browser` uses the builder in Chrome, with a simulated AI (`tests/browser/`):
 
@@ -81,8 +79,8 @@ Steps 1 to 4 of 7 are done and committed; see "Real backends" below.
 | `usageLimit` | The daily AI limit |
 | `layout`, `layoutRules` | The layout check |
 
-`fakeSupabase.mjs` stands in for Supabase and runs our SQL on a real Postgres; it is useful for steps 5 to 7 below.
-`node tests/browser/realDatabaseApp.mjs` does one build with real Groq (about 10,000 tokens) and is not part of the run.
+`fakeSupabase.mjs` stands in for Supabase and runs our SQL on a real Postgres; it cannot replace the test on Supabase itself.
+`node tests/browser/realDatabaseApp.mjs` does one build and one change with real Groq (about 20,000 tokens) and is not part of the run.
 
 ## Left to do
 
@@ -112,20 +110,18 @@ Database panel connects the user's own Supabase project, shows the SQL to paste,
 | 1. Data description to SQL and access rules | Done |
 | 2. Login and data file for the app | Done |
 | 3. Database panel: connect, copy SQL, check | Done |
-| 4. Planning and building apps that use it | Done; confirm with real Groq |
-| 5. Later changes to the data | **Next.** The tables are fixed after the first build, and the SQL cannot add a field to an existing table |
-| 6. Deploy | A note on setting the site address in Supabase, which login emails need |
+| 4. Planning and building apps that use it | Done |
+| 5. Later changes to the data | Done. The planner proposes only additions, our code merges them, and the chat asks to run the SQL again. Nothing is changed or removed |
+| 6. Deploy | Done: a note on the site address in Supabase, shown after deploying |
 | 7. Real test on Supabase with two accounts | Needs a free Supabase project |
 
-Two real Groq builds of a reading list app:
-- The first worked: sign-up and the empty list. Opening a book would have failed, because the AI treated ids as
-  numbers. The instructions now say that ids are texts.
-- The second had a typo in an import. Self-healing could not run because the daily limit was used up. Its plan
-  also had public reviews of private books, which is now refused, and it confused what `logIn` returns, which
-  is now the same as for `signUp`.
+Checked with real Groq on a reading list app (`realDatabaseApp.mjs`): the build, signing up, and then "let me set a date
+by which I want to finish each book", which added one field, changed only the files involved and kept the app running.
+It took several tries on 24 December; what went wrong and was fixed is in "What real runs taught us".
 
 Also open:
-- The version list should say that restoring a version changes the code but not the database.
+- Changing who can see an existing table, or renaming or removing data, is not possible from the chat.
+- Click to edit works on one file and cannot add new data. The normal chat can.
 - People cannot share private rows with each other: a lender cannot see who asked to borrow something. A third
   access level would allow it (see the risks in the plan).
 - An app that was built without a database cannot switch to one.
@@ -144,8 +140,8 @@ besides Groq that you plan to use.
 
 - The Groq account used here allows 8,000 tokens a minute and 100 requests a day per model. Groq counts the
   prompt plus the room reserved for the answer. `lib/providers.js` shrinks requests to fit.
-- Normal chat edits send almost all the code, so they can be refused for larger apps. Click to edit and
-  self-healing send only the files involved.
+- Normal chat edits send all the code. If that is too large for the AI provider's plan, they send only the files that the
+  plan names and those connected to them. A change that involves many files can still be refused as too large.
 - The benchmark checks that every page opens, shows content and throws no error. It does not check that
   features behave correctly.
 - Versions are kept in the browser (IndexedDB), not in Supabase: up to 30 per project. They do not follow
@@ -162,6 +158,9 @@ These problems never showed up with simulated AI, so try changes with a real mod
 | Code imports packages that `package.json` lacks | Well-known ones are added automatically (`lib/projectRepairs.js`) |
 | Groq refused every repair as too large (error 413) | Send fewer files and reserve less room for the answer |
 | `index.html` did not load the app, so the page stayed blank | The script tag is added automatically |
+| "Add a page" was taken for a new app, so the AI rewrote files without seeing them and features got lost | An app that exists is always changed, never created again |
+| The AI answered a change with a patch, which was saved as the file | Clearer instructions; a patch is asked for again and never saved |
+| The AI listed rows with `where: { id: undefined }`, which returns nothing | It can filter by a list of ids, and is told how to list everything |
 | The AI treats database ids as numbers | The instructions say that ids are texts |
 | Files wrapped in `<![CDATA[...]]>` | Unwrapped in `lib/parser.js` |
 | Large packages take over 20 seconds on first load | The benchmark waits up to a minute |

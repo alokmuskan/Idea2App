@@ -4,7 +4,7 @@ import { before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { checkBackend } from "../lib/backendCheck.js";
 import { buildBackendSql } from "../lib/backendSql.js";
-import { readDataModel } from "../lib/dataModel.js";
+import { extendDataModel, listAdditions, readDataModel } from "../lib/dataModel.js";
 import { json, stubFetch } from "./helpers.mjs";
 
 const APP = "11111111-1111-4111-8111-111111111111";
@@ -104,6 +104,52 @@ test("running the SQL again keeps the data and applies a stricter access level",
   assert.equal((await as(ANN, "select * from posts")).length, 1);
   assert.equal(await as(BOB, "select * from posts"), 0);
   await refused(null, "select * from posts");
+});
+
+test("new tables and fields are added to a database in use, once and with the same rules", async () => {
+  const model = readDataModel(MODEL);
+  const extended = extendDataModel(model, {
+    tables: [
+      { name: "bookings", fields: [text("place", { required: true }), { name: "comment", type: "reference", table: "comments" }] },
+      { name: "tags", access: "private", fields: [text("label", { required: true })] },
+    ],
+  });
+  assert.deepEqual(listAdditions(model, extended), ["bookings.place", "bookings.comment", "tags"]);
+  const constraints = async () =>
+    (await db.query("select conrelid::regclass::text as t, conname from pg_constraint where connamespace = 'public'::regnamespace order by 1, 2")).rows;
+  await asAdmin(buildBackendSql(extended, APP));
+  const once = await constraints();
+  await asAdmin(buildBackendSql(extended, APP));
+  assert.deepEqual(await constraints(), once);
+
+  const [booking] = await as(ANN, "select * from bookings");
+  assert.deepEqual([booking.title, booking.place], ["ann's", null]);
+  assert.equal(await as(ANN, "update bookings set place = 'Rome'"), 1);
+  await assert.rejects(as(ANN, "update bookings set place = repeat('x', 10001)"), /check constraint/);
+  await as(ANN, "insert into tags (label) values ('a')");
+  await assert.rejects(as(ANN, "insert into tags (label) values (null)"), /not-null/);
+  assert.equal(await as(BOB, "select * from tags"), 0);
+  assert.equal(await as(BOB, "select * from bookings"), 0);
+  await refused(null, "select * from tags");
+  await asAdmin("drop table public.tags cascade");
+});
+
+test("what an app stores can only grow", () => {
+  const model = readDataModel(MODEL);
+  const extend = (...tables) => extendDataModel(model, { tables });
+  // Repeating what exists is harmless.
+  assert.deepEqual(extendDataModel(model, JSON.stringify(MODEL)), model);
+  assert.deepEqual(extend({ name: "posts" }), model);
+  for (const [table, message] of [
+    [{ name: "bookings", access: "public_read" }, /access of the existing table "bookings" is private and cannot change/],
+    [{ name: "posts", fields: [text("likes")] }, /"posts.likes" already exists/],
+    [{ name: "comments", fields: [{ name: "post", type: "reference", table: "bookings" }] }, /"comments.post" already exists/],
+    [{ name: "posts", fields: [{ name: "b", type: "reference", table: "bookings" }] }, /refers to the private table/],
+    [{ name: "tags", fields: [text("a")] }, /has the access nothing/],
+    [null, /not a valid table name/],
+  ]) {
+    assert.throws(() => extend(table), message);
+  }
 });
 
 test("a table that is not part of this app is left alone", async () => {

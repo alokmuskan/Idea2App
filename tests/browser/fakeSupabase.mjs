@@ -40,6 +40,11 @@ function toSql({ method, table, params, body, headers }) {
   const conditions = [];
   for (const [name, value] of params) {
     if (["select", "order", "limit", "columns"].includes(name)) continue;
+    if (value.startsWith("in.(")) {
+      const wanted = value.slice(4, -1).split(",").map((item) => placeholder(item.replaceAll('"', "")));
+      conditions.push(`${quote(name)} in (${wanted.join(", ")})`);
+      continue;
+    }
     conditions.push(value === "is.null" ? `${quote(name)} is null` : `${quote(name)} = ${placeholder(value.replace(/^eq\./, ""))}`);
   }
   const where = conditions.length ? ` where ${conditions.join(" and ")}` : "";

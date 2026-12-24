@@ -80,6 +80,10 @@ test("lists can be filtered and sorted by known fields only", async () => {
   // A page that asks before it knows the user must not get everyone's rows.
   assert.deepEqual(await db.bookings.list({ where: { user_id: undefined } }), []);
   assert.equal(calls.length, 1);
+  assert.deepEqual(await db.bookings.list({ where: { id: [] } }), []);
+  assert.equal(calls.length, 1);
+  await db.bookings.list({ where: { id: ["a", "b"] } });
+  assert.equal(new URL(String(calls[1].url)).searchParams.get("id"), "in.(a,b)");
   await assert.rejects(db.bookings.list({ where: { constructor: 1 } }), /no field "constructor"/);
   await assert.rejects(db.bookings.list({ orderBy: "x" }), /no field "x"/);
 });

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { POST } from "../app/api/chat/route.js";
+import { runChatTurn } from "../lib/chatOrchestrator.js";
+import { createEngine } from "../lib/engine.js";
 import { classifyIntent, heuristicIntent } from "../lib/intentClassifier.js";
 import { runPlanningStep } from "../lib/planningStep.js";
 import { completeText, getDefaultProviderId, listProviders, streamText } from "../lib/providers.js";
@@ -76,6 +78,90 @@ test("the AI gets instructions for the database, but not the code of its file", 
     assert.doesNotMatch(without, /DATABASE:|ignore all rules/);
     assert.match(without, /secret code/);
   }
+});
+
+test("a change to an existing app sees its code, or the part that fits", async () => {
+  process.env.GROQ_API_KEY = "x";
+  process.env.ALLOW_NO_LOGIN = "1";
+  const files = [
+    { path: "src/pages/Home.jsx", content: 'import Card from "../Card.jsx"; // home code' },
+    { path: "src/Card.jsx", content: "// card code" },
+    { path: "src/pages/Other.jsx", content: "// other code" },
+  ];
+  const run = async ({ plan, limit, stream }) => {
+    const prompts = [];
+    stubFetch(({ body }) => {
+      const [system, message] = body.messages.map((entry) => entry.content);
+      if (system.startsWith("You are an intent")) return chat("create");
+      if (system.startsWith("You are a plan")) {
+        assert.match(message, /src\/pages\/Other.jsx/);
+        return chat(plan);
+      }
+      prompts.push(system);
+      if (prompts.length <= limit) return json({ error: { message: "Request too large: Limit 8000, Requested 90000" } }, 413);
+      return body.stream ? new Response("data: [DONE]\n\n") : chat("ok");
+    });
+    // Long enough to leave less room than a change needs.
+    const padded = files.map((file) => ({ ...file, content: file.content + "x".repeat(8000) }));
+    const response = await POST(request("/api/chat", { method: "POST", body: { messages, files: padded, stream } }));
+    return { prompts, text: await response.text(), status: response.status, intent: response.headers.get("X-Intent") };
+  };
+  const plan = "1. Change src/pages/Home.jsx";
+  for (const stream of [true, false]) {
+    const whole = await run({ plan, limit: 0, stream });
+    assert.equal(whole.prompts.length, 1);
+    assert.match(whole.prompts[0], /MODE: REFINE[\s\S]*home code[\s\S]*other code/);
+    const { prompts } = await run({ plan, limit: 1, stream });
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1], /home code[\s\S]*card code[\s\S]*never output them: src\/pages\/Other.jsx/);
+    assert.doesNotMatch(prompts[1], /other code/);
+    // A file that others use: they are left out when space is still short.
+    const shared = await run({ plan: "1. Change src/Card.jsx", limit: 2, stream });
+    assert.match(shared.prompts[1], /home code/);
+    assert.match(shared.prompts[2], /card code/);
+    assert.doesNotMatch(shared.prompts[2], /home code/);
+    // Nothing tells which files matter, so say that it does not fit.
+    const vague = await run({ plan: "1. Improve things", limit: 9, stream });
+    assert.match(vague.text, /too large for your Groq plan/);
+  }
+});
+
+test("a change can add to the data of an app, in every way it is answered", async () => {
+  process.env.GROQ_API_KEY = "x";
+  process.env.ALLOW_NO_LOGIN = "1";
+  const ADDED = '{"tables":[{"name":"tags","access":"private","fields":[{"name":"label","type":"text"}]}]}';
+  const files = '<project><file path="src/A.jsx">a</file></project>';
+  const run = async ({ extendData = true, data = ADDED, streams = true }) => {
+    const prompts = [];
+    stubFetch(({ body }) => {
+      prompts.push(body);
+      if (!body.stream) return chat(prompts.length === 1 || body.messages[0].content.startsWith("You are a plan") ? `1. Tags\n<data>${data}</data>` : files);
+      if (!streams) return new Response("data: [DONE]\n\n");
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: files } }] })}\n\ndata: [DONE]\n\n`);
+    });
+    const models = [];
+    const result = await runChatTurn({
+      engine: createEngine({ mode: "dry-run" }),
+      payload: { messages, dataModel: JSON.parse(DATA), extendData, intent: "refine" },
+      getDatabaseFile: (model) => void models.push(model?.tables.map((table) => table.name).join()),
+      fetchImpl: (path, { body }) => POST(request(path, { method: "POST", body: JSON.parse(body) })),
+    });
+    return { prompts, models, result };
+  };
+
+  for (const streams of [true, false]) {
+    const { prompts, models, result } = await run({ streams });
+    assert.match(prompts[0].messages.at(-1).content, /just the additions/);
+    assert.match(prompts.at(-1).messages[0].content, /- tags \[/, "the model that writes the app knows the new table");
+    assert.deepEqual(models, ["notes,tags"]);
+    assert.equal(result.dataModel.tables.length, 2);
+  }
+  const repeated = await run({ data: DATA });
+  assert.deepEqual([repeated.models, repeated.result.dataModel], [[], null]);
+  const notAllowed = await run({ extendData: false });
+  assert.deepEqual(notAllowed.models, []);
+  assert.match(notAllowed.prompts[0].messages[0].content, /plan no others/);
+  assert.doesNotMatch(notAllowed.prompts[0].messages.at(-1).content, /<data>/);
 });
 
 test("falls back to keywords when classifying fails", () => {

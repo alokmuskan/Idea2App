@@ -12,7 +12,7 @@ browser, fixed when it breaks, and shipped to GitHub and Vercel.
 - **Version history:** every change is saved as a version. See what changed line by line, and go back to any version without losing the later ones.
 - **Long answers:** when an answer hits the output limit, the finished files are kept and the AI is asked for the missing ones.
 - **Layout check:** after each change, pages are measured at phone and desktop width; overlaps, sideways scrolling and cut-off text get one automatic fix, which is undone if it does not help.
-- **Real database and login (in progress):** an option next to the plan. The app saves its data in your own Supabase project; Idea2App writes the tables and access rules, not the AI.
+- **Real database and login (not yet tried on Supabase itself):** an option next to the plan. The app saves its data in your own Supabase project; Idea2App writes the tables and access rules, not the AI.
 - **Name and logo:** suggested with the plan, editable, and added to the app.
 - **Usage limit:** a daily AI token limit per signed-in person, with an optional limit for everyone together.
 - **Choice of AI:** Groq, OpenAI, Claude or Gemini.

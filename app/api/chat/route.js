@@ -5,6 +5,7 @@
 import { DATABASE_FILE } from "../../../lib/backendClient.js";
 import { databaseInstructions } from "../../../lib/backendPrompt.js";
 import { dataModelOrNull } from "../../../lib/projectBackend.js";
+import { selectFixFiles } from "../../../lib/fixContext.js";
 import { SYSTEM_PROMPT } from "../../../lib/systemPrompt.js";
 import { classifyIntent } from "../../../lib/intentClassifier.js";
 import { sanitizeBrand } from "../../../lib/brand.js";
@@ -24,7 +25,8 @@ const INTENTS = ["create", "refine", "debug", "explain"];
 function getIntentDirective(intent) {
   switch (intent) {
     case "refine":
-      return "MODE: REFINE. Output only changed files (diff-only). Do not recreate unchanged files.";
+      return "MODE: REFINE. Output only the files that change, each with its complete new content, never a diff or a part. " +
+        "Keep everything in them that the request does not mention.";
     case "debug":
       return "MODE: DEBUG. Output only a <fix> block with minimal changes to resolve the error.";
     case "explain":
@@ -36,7 +38,8 @@ function getIntentDirective(intent) {
 }
 
 // Combine the locked system prompt, mode directive, and project state JSON.
-function buildSystemContext({ projectState, intent, plan, files, brand, dataModel }) {
+// omitted: paths of files that were left out of files.
+function buildSystemContext({ projectState, intent, plan, files, omitted, brand, dataModel }) {
   const state = projectState && typeof projectState === "object" ? projectState : {};
   const intentLine = getIntentDirective(intent);
   const sections = [SYSTEM_PROMPT, intentLine, `PROJECT STATE JSON:\n${JSON.stringify(state)}`];
@@ -49,9 +52,7 @@ function buildSystemContext({ projectState, intent, plan, files, brand, dataMode
     );
   }
   if (dataModel) sections.push(databaseInstructions(dataModel));
-  // The instructions describe the database file in fewer words than its code.
-  const isHidden = (path) => Boolean(dataModel) && path === DATABASE_FILE;
-  const fileContext = intent === "create" ? "" : buildFileContext(files, isHidden);
+  const fileContext = intent === "create" ? "" : buildFileContext(files, omitted);
   if (fileContext) sections.push(fileContext);
   return sections.join("\n\n");
 }
@@ -59,15 +60,16 @@ function buildSystemContext({ projectState, intent, plan, files, brand, dataMode
 // Current file contents, so refine/debug/explain work from real code instead of guessing.
 const MAX_FILE_CONTEXT_CHARS = 120000;
 
-function buildFileContext(files, isHidden) {
-  if (!Array.isArray(files)) return "";
+// Room for the answer when more files than necessary are sent. With less, sending fewer files is better.
+const COMFORTABLE_OUTPUT_TOKENS = 3500;
+
+function buildFileContext(files, leftOut = []) {
   const included = [];
-  const omitted = [];
+  const omitted = [...leftOut];
   let used = 0;
   for (const file of files) {
-    if (typeof file?.path !== "string" || typeof file.content !== "string") continue;
     // Documentation and images cost tokens without helping a code change.
-    if (/(^|\/)readme\.md$|\.svg$/i.test(file.path) || isHidden(file.path)) {
+    if (/(^|\/)readme\.md$|\.svg$/i.test(file.path)) {
       omitted.push(file.path);
       continue;
     }
@@ -79,8 +81,13 @@ function buildFileContext(files, isHidden) {
     included.push(`--- ${file.path} ---\n${file.content}`);
   }
   if (!included.length) return "";
-  const note = omitted.length ? `\n\nNot included: ${omitted.join(", ")}` : "";
+  const note = omitted.length ? `\n\nThese files exist too, but are not shown, so never output them: ${omitted.join(", ")}` : "";
   return `CURRENT PROJECT FILES:\n${included.join("\n\n")}${note}`;
+}
+
+function sanitizeFiles(files) {
+  if (!Array.isArray(files)) return [];
+  return files.filter((file) => typeof file?.path === "string" && typeof file.content === "string");
 }
 
 // Ensure only user/assistant messages are sent to providers.
@@ -111,7 +118,7 @@ function enqueueSSE(controller, encoder, text) {
   controller.enqueue(encoder.encode(`data: ${encoded}\n\n`));
 }
 
-// Send a named SSE event (used for errors).
+// Send a named SSE event (used for errors and new data models).
 function enqueueEvent(controller, encoder, event, data) {
   controller.enqueue(encoder.encode(`event: ${event}\n`));
   const lines = String(data).split(/\r?\n/);
@@ -124,7 +131,8 @@ function enqueueEvent(controller, encoder, event, data) {
 // POST /api/chat
 // Body: { messages, provider, projectState, stream, planOnly, previousPlan, plan, ... }
 // planOnly returns just { plan, brand, dataModel } as JSON; withDatabase asks for a data model too.
-// dataModel: what an app with a database stores; see lib/dataModel.js. plan is a user-approved plan to build from.
+// dataModel: what an app with a database stores; see lib/dataModel.js. With extendData, a plan made here may add
+// to it; the answer then has the new model, in JSON or as a "data-model" event before the files. plan is a user-approved plan to build from.
 // skipPlan saves a request for changes too small to need a plan.
 // The model, its settings and the system prompt are not up to the caller: anyone who can sign in
 // could otherwise use the server's keys for something else than building apps.
@@ -174,7 +182,7 @@ export async function POST(req) {
 async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
   const projectState = body.projectState || {};
   const stream = body.stream !== false;
-  const dataModel = dataModelOrNull(body.dataModel);
+  let dataModel = dataModelOrNull(body.dataModel);
 
   if (body.planOnly) {
     try {
@@ -195,41 +203,76 @@ async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
     }
   }
 
-  const intent = INTENTS.includes(body.intent)
-    ? body.intent
-    : await classifyIntent({ messages, projectState, provider });
+  const allFiles = sanitizeFiles(body.files);
+  // The AI cannot change the database file, and its instructions describe it in fewer words than its code.
+  const files = dataModel ? allFiles.filter((file) => file.path !== DATABASE_FILE) : allFiles;
+  let intent = body.intent;
+  if (!INTENTS.includes(intent)) {
+    intent = await classifyIntent({ messages, projectState, provider });
+    // "Add a page" is often taken for "create", which would rewrite an existing app without seeing its code.
+    if (intent === "create" && files.length) intent = "refine";
+  }
 
   let plan = typeof body.plan === "string" ? body.plan : "";
+  let extendedModel = null;
   // Planning step is only useful for create/refine flows.
   if (!plan && !body.skipPlan && (intent === "create" || intent === "refine")) {
     try {
-      ({ plan } = await runPlanningStep({ messages, projectState, provider, dataModel }));
+      const extendData = body.extendData === true;
+      const paths = intent === "refine" ? files.map((file) => file.path) : [];
+      ({ plan, dataModel: extendedModel } = await runPlanningStep({
+        messages,
+        projectState,
+        provider,
+        dataModel,
+        extendData,
+        paths,
+      }));
+      dataModel = extendedModel ?? dataModel;
     } catch {
       plan = "";
     }
   }
 
-  const system = buildSystemContext({
-    projectState,
-    intent,
-    plan,
-    files: body.files,
-    brand: sanitizeBrand(body.brand),
-    dataModel,
-  });
+  const systemFor = (context) =>
+    buildSystemContext({ projectState, intent, plan, brand: sanitizeBrand(body.brand), dataModel, ...context });
+  // For a provider plan that is too small for the whole app: first the files named in the plan or the
+  // request and all those connected to them, then without the ones that only use them.
+  const contexts = [{ files }];
+  for (const withImporters of intent === "create" ? [] : [true, false]) {
+    const focused = selectFixFiles(files, `${plan}\n${messages.at(-1).content}`, { withImporters });
+    if (focused.files.length < contexts.at(-1).files.length) contexts.push(focused);
+  }
+  const attempts = contexts.map((context, index) => ({
+    system: systemFor(context),
+    // The last one has to do with whatever room is left.
+    ...(index < contexts.length - 1 ? { minOutputTokens: COMFORTABLE_OUTPUT_TOKENS } : {}),
+  }));
+  const isTooLarge = (error, index) => error?.code === "too_large" && index < attempts.length - 1;
 
   // Non-streaming fallback returns JSON for easier debugging.
   if (!stream) {
-    try {
-      const content = await runNonStreaming({
-        provider,
-        messages,
-        system,
-      });
-      return Response.json({ intent, plan, content });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "completion_error";
-      return Response.json({ error: message }, { status: 502 });
+    for (const [index, attempt] of attempts.entries()) {
+      try {
+        const content = await runNonStreaming({ provider, messages, ...attempt });
+        return Response.json({ intent, plan, content, dataModel: extendedModel });
+      } catch (error) {
+        if (isTooLarge(error, index)) continue;
+        const message = error instanceof Error ? error.message : "completion_error";
+        return Response.json({ error: message }, { status: 502 });
+      }
+    }
+  }
+
+  async function* streamAnswer() {
+    for (const [index, attempt] of attempts.entries()) {
+      try {
+        yield* streamText({ provider, messages, ...attempt });
+        return;
+      } catch (error) {
+        // A request is refused as too large before any text arrives, so nothing is sent twice.
+        if (!isTooLarge(error, index)) throw error;
+      }
     }
   }
 
@@ -240,12 +283,9 @@ async function answer({ body, messages, provider, isLimited, onStreamEnd }) {
   const responseStream = new ReadableStream({
     async start(controller) {
       try {
+        if (extendedModel) enqueueEvent(controller, encoder, "data-model", JSON.stringify(extendedModel));
         if (plan) enqueueSSE(controller, encoder, plan);
-        for await (const chunk of streamText({
-          provider,
-          messages,
-          system,
-        })) {
+        for await (const chunk of streamAnswer()) {
           // Only a complete answer reports its real size, so leaving early does not hide any usage.
           if (clientLeft && !isLimited) break;
           if (chunk && !clientLeft) enqueueSSE(controller, encoder, chunk);

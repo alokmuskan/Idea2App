@@ -1,6 +1,6 @@
 # Plan: real backends for generated apps
 
-Status: approved. Steps 1 to 4 are done.
+Status: approved. Steps 1 to 6 are done.
 
 ## Goal
 
@@ -48,10 +48,11 @@ Each step works and is tested on its own.
    the tables exist and that a signed-out visitor cannot read private ones.
 4. **Generation (done).** `lib/backendPrompt.js`. "Use a real database" next to the plan. The planner and system prompt then allow login and
    data through `src/lib/db.js` only. Without it, apps are built as they are today.
-5. **Later changes.** A new table or field gives additional SQL to run. Nothing is ever dropped automatically.
-   Today a new table works, but a new field in an existing table makes the SQL stop without changing anything.
-6. **Deploy.** The app already contains the URL and publishable key. Add a note on setting the site address
-   in Supabase, which login emails need.
+5. **Later changes (done).** When a chat request needs new data, the planner describes only the additions.
+   `extendDataModel` merges them: new tables, and new fields that are always optional because older rows have no value.
+   Existing tables, fields and access levels never change. The same setup SQL is run again and adds what is missing.
+6. **Deploy (done).** The app already contains the URL and publishable key. After deploying, a note explains how to set
+   the site address in Supabase, which login emails need.
 7. **Real test.** A booking app with two accounts: each sees only their own bookings.
 
 ## Files
@@ -68,7 +69,7 @@ Changed: `lib/systemPrompt.js`, `lib/planningStep.js`, `lib/parser.js`, `lib/cha
   They are sent only when the option is on.
 - **Login emails.** Supabase can require users to confirm their address, and its built-in email is meant for
   testing. The panel has to explain this.
-- **Restoring a version** changes the code but not the database. The version list has to say so (still to do).
+- **Restoring a version** changes the code but not the database. The version list says so.
 - **Self-healing** must not "fix" a missing table by changing code. That error should point to the SQL instead.
 - **Rows shared between two people** are not possible yet: a lender cannot see who asked to borrow something. The
   planner is told to leave such features out. A third access level, "also visible to the owner of the referenced

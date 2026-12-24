@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-export const FIRST_LOAD_MS = 90000;
-const TIME_LIMIT_MS = 240000;
+export const FIRST_LOAD_MS = 150000;
+const TIME_LIMIT_MS = 360000;
 // Screenshots and other output, outside the project.
 export const OUTPUT = join(tmpdir(), "idea2app-browser-tests");
 

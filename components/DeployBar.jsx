@@ -1,6 +1,9 @@
 "use client";
 
-export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading, disabled }) {
+import { dashboardUrl } from "../lib/backendClient.js";
+
+// supabaseUrl: the Supabase project of an app with a database, or "".
+export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading, disabled, supabaseUrl }) {
   return (
     <div className="panel flex flex-wrap items-center justify-between gap-4 px-5 py-4">
       <div>
@@ -37,6 +40,21 @@ export default function DeployBar({ onDeploy, vercelUrl, githubUrl, isLoading, d
           </a>
         ) : null}
       </div>
+      {vercelUrl && supabaseUrl ? (
+        <p className="w-full text-xs text-muted">
+          Emails that confirm a new account link to the address set in Supabase. Enter your site&apos;s address as the
+          Site URL under{" "}
+          <a
+            href={dashboardUrl(supabaseUrl, "auth/url-configuration")}
+            className="font-semibold text-accent"
+            target="_blank"
+            rel="noreferrer"
+          >
+            URL Configuration
+          </a>
+          .
+        </p>
+      ) : null}
     </div>
   );
 }

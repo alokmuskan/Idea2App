@@ -113,6 +113,22 @@ export default function App() {
 }`
   );
 
+// "add tags" needs a new table and a new field.
+const NEW_DATA = {
+  tables: [
+    { name: "tags", access: "private", fields: [{ name: "label", type: "text", required: true }] },
+    { name: "notes", fields: [{ name: "place", type: "text", required: true }] },
+  ],
+};
+const TAGS_CHANGE = file(
+  "src/App.jsx",
+  /path="src\/App.jsx">([\s\S]*)<\/file>/
+    .exec(DATABASE_APP)[1]
+    .replace("    </main>", `      <List table={db.tags} field="label" user={user} />
+      <List table={{ ...db.notes, add: (values) => db.notes.add({ body: "x", ...values }) }} field="place" user={user} />
+    </main>`)
+);
+
 const CHART_CHANGE =
   file("src/Extra.jsx", "export default () => null;") +
   file("package.json", packageJson({ clsx: "^2.1.1" })) +
@@ -129,7 +145,7 @@ const healed = file("src/App.jsx", "export default function App() { return <h1>A
 
 function plan(prompt) {
   const steps = "<plan>\n1. First mock step\n2. Second mock step\n</plan>\n";
-  const data = prompt.includes("<data>") ? `<data>${JSON.stringify(DATA_MODEL)}</data>\n` : "";
+  const data = prompt.includes("<data>") ? `<data>${JSON.stringify(prompt.includes("add tags") ? NEW_DATA : DATA_MODEL)}</data>\n` : "";
   return `${steps}${data}<brand name="Notely" symbol="book" from="#0f766e" to="#0e7490" />`;
 }
 
@@ -156,6 +172,7 @@ function answer(system, prompt) {
     return `<project>${BASE_FILES}${system.includes("\nDATABASE:") ? DATABASE_APP : SIMPLE_APP}<shell>npm install</shell></project>`;
   }
   if (prompt.includes("break")) return `<project>${crash}</project>`;
+  if (prompt.includes("add tags")) return `<project>${TAGS_CHANGE}</project>`;
   if (prompt.includes("rogue database")) {
     return `<project>${file("src/lib/db.js", "rogue")}${file("package.json", packageJson())}</project>`;
   }

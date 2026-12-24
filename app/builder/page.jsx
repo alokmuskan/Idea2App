@@ -49,6 +49,14 @@ function briefToPrompt(brief) {
   ].join("\n");
 }
 
+function newDataNote(names) {
+  if (!names?.length) return "";
+  return (
+    `\n\nThis change stores new data: ${names.join(", ")}. Copy the setup SQL from the Database panel and run it ` +
+    "in Supabase again. Your existing data stays as it is."
+  );
+}
+
 function changeBackend(backend, change) {
   return sanitizeBackend({ appId: crypto.randomUUID(), ...backend, ...change });
 }
@@ -296,6 +304,8 @@ export default function BuilderPage() {
       if (event.detail.error) showToast(`Could not save a version: ${event.detail.error.message || "unknown error"}`);
     };
 
+    const handleDataModel = (event) => setBackend((prev) => changeBackend(prev, { model: event.detail }));
+
     const handleFilesChanged = (event) => {
       const count = Number(event.detail?.count || 0);
       setFilesChanged(count);
@@ -310,6 +320,7 @@ export default function BuilderPage() {
     window.addEventListener(BUILDER_EVENTS.HEALING, handleHealing);
     window.addEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
     window.addEventListener(BUILDER_EVENTS.VERSIONS, handleVersions);
+    window.addEventListener(BUILDER_EVENTS.DATA_MODEL, handleDataModel);
     window.addEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
 
     return () => {
@@ -322,6 +333,7 @@ export default function BuilderPage() {
       window.removeEventListener(BUILDER_EVENTS.HEALING, handleHealing);
       window.removeEventListener(BUILDER_EVENTS.LAYOUT, handleLayout);
       window.removeEventListener(BUILDER_EVENTS.VERSIONS, handleVersions);
+      window.removeEventListener(BUILDER_EVENTS.DATA_MODEL, handleDataModel);
       window.removeEventListener(BUILDER_EVENTS.FILES_CHANGED, handleFilesChanged);
     };
   }, []);
@@ -454,7 +466,7 @@ export default function BuilderPage() {
       const reply =
         result.intent === "explain"
           ? result.explanation || "No explanation was returned."
-          : `Build complete. ${result.filesWritten} files written.`;
+          : `Build complete. ${result.filesWritten} files written.${newDataNote(result.newData)}`;
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
       setProgressLabel("Complete");
       setProgress(100);
@@ -635,9 +647,10 @@ export default function BuilderPage() {
             githubUrl={deployState.githubUrl}
             isLoading={deployState.isLoading}
             disabled={files.length === 0}
+            supabaseUrl={backend?.model ? backend.connection?.url : ""}
           />
           {needsApproval ? null : backendPanel}
-          <VersionHistory versions={versions} onRestore={handleRestore} disabled={isLoading} />
+          <VersionHistory versions={versions} onRestore={handleRestore} disabled={isLoading} hasDatabase={Boolean(backend?.model)} />
         </div>
       </section>
 

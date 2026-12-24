@@ -53,7 +53,8 @@ function Changes({ before, after }) {
 }
 
 // versions: oldest first; the last one is the project as it is now.
-export default function VersionHistory({ versions = [], onRestore, disabled }) {
+// hasDatabase: the app keeps its data in a real database, which versions do not contain.
+export default function VersionHistory({ versions = [], onRestore, disabled, hasDatabase }) {
   // { id, mode }: the version whose changes are shown, compared to the one before it or to now.
   const [shown, setShown] = useState(null);
   if (!versions.length) return null;
@@ -67,6 +68,9 @@ export default function VersionHistory({ versions = [], onRestore, disabled }) {
       <div className="border-b border-border/70 px-5 py-4">
         <p className="pill">History</p>
         <h3 className="mt-2 font-display text-2xl tracking-tight">Versions</h3>
+        {hasDatabase ? (
+          <p className="mt-2 text-xs text-muted">Restoring brings back the code. The data in your database does not change.</p>
+        ) : null}
       </div>
       <ul className="grid grid-cols-[minmax(0,1fr)] max-h-[28rem] gap-4 overflow-y-auto px-5 py-4 text-sm">
         {versions

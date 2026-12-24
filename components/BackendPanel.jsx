@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { checkBackend } from "../lib/backendCheck.js";
-import { readConnection } from "../lib/backendClient.js";
+import { dashboardUrl, readConnection } from "../lib/backendClient.js";
 import { buildBackendSql } from "../lib/backendSql.js";
 
-const DASHBOARD = "https://supabase.com/dashboard";
 const linkClass = "text-xs font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-60";
 const buttonClass =
   "rounded-full bg-accent px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white disabled:opacity-60";
@@ -28,7 +27,7 @@ function ConnectForm({ onConnect, disabled }) {
     <form onSubmit={handleSubmit} className="grid gap-3" autoComplete="off">
       <p className="text-muted">
         Connect your own{" "}
-        <a href={`${DASHBOARD}/projects`} target="_blank" rel="noreferrer" className="text-accent">
+        <a href="https://supabase.com/dashboard/projects" target="_blank" rel="noreferrer" className="text-accent">
           Supabase project
         </a>{" "}
         to give the app a real database and login. Use a new, empty project. Both values are in Supabase under Project
@@ -56,7 +55,7 @@ function ConnectForm({ onConnect, disabled }) {
   );
 }
 
-function SetupSql({ sql, projectRef }) {
+function SetupSql({ sql, url }) {
   const [copyLabel, setCopyLabel] = useState("Copy SQL");
 
   async function handleCopy() {
@@ -76,7 +75,7 @@ function SetupSql({ sql, projectRef }) {
         <button type="button" onClick={handleCopy} className={linkClass}>
           {copyLabel}
         </button>
-        <a href={`${DASHBOARD}/project/${projectRef}/sql/new`} target="_blank" rel="noreferrer" className={linkClass}>
+        <a href={dashboardUrl(url, "sql/new")} target="_blank" rel="noreferrer" className={linkClass}>
           Open SQL Editor
         </a>
       </div>
@@ -151,7 +150,7 @@ export default function BackendPanel({ backend, onConnect, disabled }) {
                 Disconnect
               </button>
             </div>
-            <SetupSql sql={sql} projectRef={new URL(connection.url).hostname.split(".")[0]} />
+            <SetupSql sql={sql} url={connection.url} />
             <div>
               <button type="button" onClick={handleCheck} disabled={checking} className={buttonClass}>
                 {checking ? "Checking..." : "Check"}
