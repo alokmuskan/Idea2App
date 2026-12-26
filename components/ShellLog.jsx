@@ -4,7 +4,7 @@ export default function ShellLog({ lines = [] }) {
   const hasLines = Array.isArray(lines) && lines.length > 0;
 
   return (
-    <div className="panel flex h-full flex-col">
+    <div className="panel flex max-h-80 flex-col">
       <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
         <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted">Shell Output</p>
         <span className="chip text-muted">{hasLines ? `${lines.length} lines` : "Idle"}</span>

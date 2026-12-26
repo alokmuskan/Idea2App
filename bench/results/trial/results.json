@@ -1,0 +1,45 @@
+{
+  "startedAt": "2026-12-23T12:56:20.590Z",
+  "models": [
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b"
+  ],
+  "results": [
+    {
+      "suite": "ideas",
+      "id": "saas-dashboard",
+      "outcome": "first_try",
+      "fixes": 0,
+      "pages": 4,
+      "seconds": 64,
+      "requests": 2,
+      "inputTokens": 1244,
+      "outputTokens": 12173,
+      "problem": ""
+    },
+    {
+      "suite": "ideas",
+      "id": "storefront",
+      "outcome": "failed",
+      "fixes": 3,
+      "pages": 4,
+      "seconds": 55,
+      "requests": 5,
+      "inputTokens": 1289,
+      "outputTokens": 6184,
+      "problem": "/: [plugin:vite:import-analysis] Failed to resolve import \"react-icons/fa\" from \"src/pages/Comparison.jsx\". Does the file exist?"
+    },
+    {
+      "suite": "ideas",
+      "id": "link-in-bio",
+      "outcome": "failed",
+      "fixes": 3,
+      "pages": 3,
+      "seconds": 49,
+      "requests": 5,
+      "inputTokens": 1323,
+      "outputTokens": 4481,
+      "problem": "/: [plugin:vite:import-analysis] Failed to resolve import \"react-icons/fi\" from \"src/components/ResponsiveNavbar.jsx\". Does the file exist?"
+    }
+  ]
+}

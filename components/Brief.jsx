@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import ProviderPicker from "./ProviderPicker.jsx";
+import SavedProjects from "./SavedProjects.jsx";
+import { canLeaveCurrentProject, clearCurrentProject } from "../lib/currentProject.js";
 
 const templates = [
   {
@@ -113,6 +116,7 @@ export default function Brief({ onSubmit }) {
   }));
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [hasSaved, setHasSaved] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
 
   useEffect(() => {
     const brief = readStored("builder:brief");
@@ -137,19 +141,33 @@ export default function Brief({ onSubmit }) {
     router.push("/builder");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (isStarting) return;
+    setIsStarting(true);
+    if (!(await canLeaveCurrentProject())) {
+      setIsStarting(false);
+      return;
+    }
     const brief = {
       ...values,
       template: selectedTemplate,
       createdAt: new Date().toISOString(),
     };
+    // A new brief is a new project: don't mix in the previous one's context.
+    clearCurrentProject();
     localStorage.setItem("builder:brief", JSON.stringify(brief));
     if (typeof onSubmit === "function") {
       onSubmit(brief);
       return;
     }
-    router.push("/builder");
+    // Full page load, so the old project's WebContainer is torn down too.
+    // The brief is stored already, so it survives signing in.
+    const account = await fetch("/api/auth/me")
+      .then((res) => res.json())
+      .catch(() => ({}));
+    const needsLogin = account.status === "signed-out";
+    window.location.assign(needsLogin ? "/api/auth/login?next=%2Fbuilder" : "/builder");
   }
 
   return (
@@ -186,15 +204,18 @@ export default function Brief({ onSubmit }) {
               />
             </label>
           ))}
+          <ProviderPicker />
           <button
             type="submit"
-            disabled={!canSubmit}
+            disabled={!canSubmit || isStarting}
             className="mt-2 inline-flex items-center justify-center rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             Build my product
           </button>
         </form>
       </div>
+
+      <SavedProjects />
 
       <div className="panel p-6">
         <div className="flex items-center justify-between">
